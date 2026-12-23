@@ -1,0 +1,16 @@
+name = "shared-project-resources-api"
+main = "src/index.js"
+compatibility_date = "2026-12-23"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "shared-project-resources"
+database_id = "aa7f8347-59c8-4e1e-bfe3-69a6e5124ee6"
+
+[vars]
+MAX_PDF_BYTES = "20971520"
+
+# Configure as Cloudflare Worker secrets; never commit values:
+# ADMIN_SECRET
+# TELEGRAM_BOT_TOKEN
