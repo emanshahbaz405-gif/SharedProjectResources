@@ -1,0 +1,77 @@
+export default {
+ async fetch(request, env) {
+  const url = new URL(request.url);
+  const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
+  const authorized=request.headers.get("authorization")==="Bearer "+(env.ADMIN_SECRET||"")&&!!env.ADMIN_SECRET;
+  const sign=async value=>{const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(env.ADMIN_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return [...new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(value)))].map(x=>x.toString(16).padStart(2,"0")).join("")};
+  if(url.pathname==="/setup"&&request.method==="GET"){
+   const html='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tesltec Telegram Bridge</title><main style="font:16px system-ui;max-width:560px;margin:32px auto;padding:20px"><h2>Tesltec Telegram Bridge</h2><p>کلید مدیریتی Cloudflare را وارد کنید.</p><input id="k" type="password" placeholder="ADMIN_SECRET" style="box-sizing:border-box;width:100%;padding:12px"><p><button id="r">بررسی اتصال تلگرام</button> <button id="m">نمایش آخرین تصویر</button></p><pre id="o" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><p><a id="a" target="_blank" rel="noopener" style="display:none">بازکردن تصویر</a></p><img id="p" style="display:none;max-width:100%;height:auto"></main><script>const k=()=>document.getElementById("k").value,o=document.getElementById("o");document.getElementById("r").onclick=async()=>{o.textContent="در حال بررسی...";try{let r=await fetch("/register",{method:"POST",headers:{Authorization:"Bearer "+k()}});o.textContent=JSON.stringify(await r.json(),null,2)}catch(e){o.textContent=e.message}};document.getElementById("m").onclick=async()=>{o.textContent="در حال جست‌وجو...";try{let r=await fetch("/latest-media",{headers:{Authorization:"Bearer "+k()}}),j=await r.json();o.textContent=JSON.stringify(j,null,2);if(j.media_url){let p=document.getElementById("p"),a=document.getElementById("a");p.src=j.media_url;p.style.display="block";a.href=j.media_url;a.style.display="inline"}}catch(e){o.textContent=e.message}};</script>';
+   return new Response(html,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"}});
+  }
+  if(url.pathname==="/health"&&request.method==="GET")return json({ok:true,service:"Tesltec Telegram Bridge",image_proxy:true});
+  if(url.pathname==="/tg-image"&&request.method==="GET"){
+   if(!env.ADMIN_SECRET||!env.TELEGRAM_BOT_TOKEN)return json({ok:false},503);
+   const fid=url.searchParams.get("fid")||"",exp=Number(url.searchParams.get("exp")),sig=url.searchParams.get("sig")||"",now=Math.floor(Date.now()/1000);
+   if(!fid||!Number.isSafeInteger(exp)||exp<now||exp>now+86400||sig!==await sign(fid+"."+exp))return json({ok:false,error:"invalid_or_expired_link"},401);
+   const ir=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/getFile?file_id="+encodeURIComponent(fid)),ij=await ir.json();
+   if(!ij.ok||!ij.result?.file_path)return json({ok:false,error:ij.description||"telegram_file_unavailable"},502);
+   const fr=await fetch("https://api.telegram.org/file/bot"+env.TELEGRAM_BOT_TOKEN+"/"+ij.result.file_path);
+   if(!fr.ok)return json({ok:false,error:"telegram_download_failed"},502);
+   const headers=new Headers(fr.headers);headers.set("cache-control","private, max-age=300");headers.set("content-disposition","inline");headers.set("x-content-type-options","nosniff");
+   return new Response(fr.body,{headers});
+  }
+  if(url.pathname==="/cache-media"&&request.method==="GET"){
+   if(!env.ADMIN_SECRET||!env.TELEGRAM_BOT_TOKEN)return json({ok:false},503);
+   const fid=url.searchParams.get("fid")||"",exp=Number(url.searchParams.get("exp")),sig=url.searchParams.get("sig")||"",now=Math.floor(Date.now()/1000);
+   if(!fid||!Number.isSafeInteger(exp)||exp<now||exp>now+86400||sig!==await sign(fid+"."+exp))return json({ok:false,error:"invalid_or_expired_link"},401);
+   const ir=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/getFile?file_id="+encodeURIComponent(fid)),ij=await ir.json();
+   if(!ij.ok||!ij.result?.file_path)return json({ok:false,error:ij.description||"telegram_file_unavailable"},502);
+   const fr=await fetch("https://api.telegram.org/file/bot"+env.TELEGRAM_BOT_TOKEN+"/"+ij.result.file_path);
+   if(!fr.ok)return json({ok:false,error:"telegram_download_failed"},502);
+   const bytes=new Uint8Array(await fr.arrayBuffer());
+   if(bytes.byteLength>18*1024*1024)return json({ok:false,error:"image_too_large_for_temporary_transfer",byte_length:bytes.byteLength},413);
+   let binary="";
+   for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+   const base64=btoa(binary),mime=(fr.headers.get("content-type")||"image/jpeg").split(";")[0];
+   const list=await env.UPDATES.list({prefix:"update:",limit:1000});
+   let message_id=null,received_at=null;
+   for(const k of list.keys.slice().reverse()){
+    const item=JSON.parse(await env.UPDATES.get(k.name));
+    const m=item.message,p=m?.photos||[],d=m?.document;
+    if(p.some(x=>x.file_id===fid)||d?.file_id===fid){message_id=m.message_id??null;received_at=item.received_at;break}
+   }
+   await env.UPDATES.put("media-cache:latest",JSON.stringify({base64,mime_type:mime,byte_length:bytes.byteLength,message_id,received_at,cached_at:new Date().toISOString()}),{expirationTtl:3600});
+   return json({ok:true,message_id,received_at,mime_type:mime,byte_length:bytes.byteLength,cache_key:"media-cache:latest",expires_in:3600});
+  }
+  if(url.pathname==="/telegram/webhook"&&request.method==="POST"){
+   if(!env.TELEGRAM_WEBHOOK_SECRET||request.headers.get("x-telegram-bot-api-secret-token")!==env.TELEGRAM_WEBHOOK_SECRET)return json({ok:false},401);
+   let update;try{update=await request.json()}catch{return json({ok:false,error:"invalid_json"},400)}
+   const msg=update.channel_post||update.edited_channel_post||null;
+   const record={update_id:update.update_id??null,received_at:new Date().toISOString(),kind:update.channel_post?"channel_post":update.edited_channel_post?"edited_channel_post":"other",message:msg?{message_id:msg.message_id??null,date:msg.date??null,chat:msg.chat?{id:msg.chat.id,title:msg.chat.title,username:msg.chat.username}:null,text:msg.text??null,caption:msg.caption??null,document:msg.document?{file_id:msg.document.file_id,file_unique_id:msg.document.file_unique_id,file_name:msg.document.file_name,mime_type:msg.document.mime_type,file_size:msg.document.file_size}:null,photos:Array.isArray(msg.photo)?msg.photo.map(p=>({file_id:p.file_id,file_unique_id:p.file_unique_id,file_size:p.file_size,width:p.width,height:p.height})):[]}:null};
+   await env.UPDATES.put("update:"+String(update.update_id??Date.now()).padStart(16,"0"),JSON.stringify(record),{expirationTtl:2592000});
+   return json({ok:true,image_received:!!(record.message?.photos?.length||(record.message?.document?.mime_type||"").startsWith("image/"))});
+  }
+  if(!authorized)return json({ok:false,error:"unauthorized"},401);
+  if(url.pathname==="/register"&&request.method==="POST"){
+   if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_WEBHOOK_SECRET)return json({ok:false,error:"missing_telegram_secrets"},503);
+   const r=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/setWebhook",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({url:url.origin+"/telegram/webhook",secret_token:env.TELEGRAM_WEBHOOK_SECRET,allowed_updates:["channel_post","edited_channel_post"],drop_pending_updates:false})});
+   const j=await r.json();return json({ok:!!j.ok,result:j.ok?"Webhook registered":j.description},j.ok?200:502);
+  }
+  if((url.pathname==="/updates"||url.pathname==="/latest-media")&&request.method==="GET"){
+   const list=await env.UPDATES.list({prefix:"update:",limit:1000}),items=await Promise.all(list.keys.slice().reverse().map(async k=>JSON.parse(await env.UPDATES.get(k.name))));
+   if(url.pathname==="/latest-media"){
+    for(const item of items){const m=item.message,p=m?.photos?.at(-1),d=m?.document,fid=p?.file_id||((d?.mime_type||"").startsWith("image/")?d.file_id:null);if(fid){const exp=Math.floor(Date.now()/1000)+86400;return json({ok:true,message_id:m.message_id,received_at:item.received_at,media_url:url.origin+"/tg-image?fid="+encodeURIComponent(fid)+"&exp="+exp+"&sig="+await sign(fid+"."+exp)})}}
+    return json({ok:false,error:"no_image_received_yet"},404);
+   }
+   const limit=Math.min(100,Math.max(1,Number(url.searchParams.get("limit")||20))),selected=items.slice(0,limit);
+   for(const item of selected){const m=item.message,p=m?.photos?.at(-1),d=m?.document,fid=p?.file_id||((d?.mime_type||"").startsWith("image/")?d.file_id:null);if(fid){const exp=Math.floor(Date.now()/1000)+86400;item.image_url=url.origin+"/tg-image?fid="+encodeURIComponent(fid)+"&exp="+exp+"&sig="+await sign(fid+"."+exp)}}
+   return json({ok:true,count:selected.length,updates:selected});
+  }
+  if(url.pathname==="/webhook-info"&&request.method==="GET"){
+   if(!env.TELEGRAM_BOT_TOKEN)return json({ok:false,error:"missing_telegram_token"},503);
+   const r=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/getWebhookInfo"),j=await r.json();
+   return json({ok:!!j.ok,webhook:j.result?{url:j.result.url,pending_update_count:j.result.pending_update_count,last_error_date:j.result.last_error_date,last_error_message:j.result.last_error_message,allowed_updates:j.result.allowed_updates}:null});
+  }
+  return json({ok:false,error:"not_found"},404);
+ }
+};
