@@ -1,0 +1,32 @@
+name: Shared Document API CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/document-api/**"
+      - ".github/workflows/document-api-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/document-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: services/document-api/package.json
+      - name: Install dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Syntax check
+        run: node --check src/index.js
+      - name: Verify PDF extraction package
+        run: node --input-type=module -e "import('unpdf').then(m => { if (typeof m.extractText !== 'function') process.exit(1); console.log('unpdf extractText export OK'); })"
