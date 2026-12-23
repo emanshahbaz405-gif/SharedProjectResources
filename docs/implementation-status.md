@@ -1,18 +1,22 @@
 # Implementation status
 
 ## Completed
-- Preserved the deployed Telegram Bridge source in this public repository.
-- Added a deployment configuration snapshot retaining the existing KV namespace binding.
-- Added a safe local secrets template; no live secret values are stored in Git.
-- Created the dedicated shared D1 database `shared-project-resources` in the EU jurisdiction (database ID is configured in Cloudflare, not a secret).
-- Created the initial relational schema for projects, hashed project credentials, documents, project-document grants, page text, chunks, and ingestion audit events.
+- Preserved the deployed Telegram Bridge source and its existing KV binding in this public repository.
+- Created the dedicated shared EU D1 database and its schema for projects, hashed credentials, documents, grants, page text, chunks, and ingestion audit events.
+- Added an R2-free document API source on main. It downloads PDFs from Telegram on an authenticated ingestion request, extracts text, and stores searchable text and metadata in shared D1.
+- Added project-scoped document listing, text search, and page retrieval with server-side grant checks.
+- Kept original PDFs in Telegram; no source files or live secrets are committed to GitHub.
 
-## Blocked / pending
-- R2 is not enabled for this Cloudflare account. The R2 API returns error 10042 and instructs activation in the Cloudflare Dashboard. Durable storage of original PDFs cannot be completed until R2 is enabled.
-- The current Telegram Bridge only records document metadata; it does not yet download PDFs into durable storage or extract text.
-- PDF text extraction and OCR are not yet deployed. Scanned-PDF OCR needs a selected/verified OCR engine and page-rendering pipeline.
-- The existing production Worker has not been redeployed or changed; safe cutover requires preserving all current secret values and verifying bindings first.
-- Project credentials, API endpoints, queue processing, indexing, and cross-project integration tests remain to be implemented after storage is enabled.
+## Not yet completed / deployment required
+- The document API Worker has not been deployed. Configure ADMIN_SECRET and TELEGRAM_BOT_TOKEN as Cloudflare Worker secrets first.
+- Initial project credentials have not been provisioned; each returned token must be stored securely by its consumer.
+- Telegram Bridge currently records PDF metadata but does not automatically invoke ingestion. An authorized admin request must provide the Telegram file_id; automatic event forwarding is a later integration.
+- PDF extraction uses unpdf but has not yet been build-verified or validated against the channel sample.
+- Scanned-PDF OCR is not implemented.
+- API deployment, ingestion, authorization, and retrieval have not been end-to-end tested. Do not treat cross-project PDF reading as operational yet.
 
-## Required activation
-Enable R2 in Cloudflare Dashboard for this account, then the service can create a private EU bucket and bind it to the document ingestion Worker. Do not upload private source documents to the public GitHub repository.
+## Deployment safety
+- Existing production Telegram Bridge remains unchanged and live.
+- Do not reset the Telegram webhook or set drop_pending_updates to true.
+- R2 is optional for the initial searchable-text workflow; it remains a future option for durable binary copies.
+- Existing project-specific database ilianalift-app remains untouched.
