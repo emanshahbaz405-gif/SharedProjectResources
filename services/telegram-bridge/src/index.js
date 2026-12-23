@@ -1,9 +1,29 @@
 export default {
- async fetch(request, env) {
+ async fetch(request, env, ctx) {
   const url = new URL(request.url);
   const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
   const authorized=request.headers.get("authorization")==="Bearer "+(env.ADMIN_SECRET||"")&&!!env.ADMIN_SECRET;
   const sign=async value=>{const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(env.ADMIN_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return [...new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(value)))].map(x=>x.toString(16).padStart(2,"0")).join("")};
+  const forwardPdf=async (doc,msg)=>{
+   if(!env.DOCUMENT_API_SECRET||!env.TELEGRAM_BOT_TOKEN)return;
+   if(!doc?.file_id||(doc.mime_type!=="application/pdf"&&!String(doc.file_name||"").toLowerCase().endsWith(".pdf")))return;
+   const max=20*1024*1024;if(doc.file_size&&doc.file_size>max)return;
+   const meta=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/getFile?file_id="+encodeURIComponent(doc.file_id));
+   const mj=await meta.json();if(!mj.ok||!mj.result?.file_path)throw new Error("telegram_file_unavailable");
+   const file=await fetch("https://api.telegram.org/file/bot"+env.TELEGRAM_BOT_TOKEN+"/"+mj.result.file_path);
+   if(!file.ok)throw new Error("telegram_download_failed");
+   const bytes=await file.arrayBuffer();if(!bytes.byteLength||bytes.byteLength>max)throw new Error("pdf_size_out_of_range");
+   const endpoint=env.DOCUMENT_API_URL||"https://shared-project-resources-api.ilia-ghasemipor.workers.dev";
+   const response=await fetch(endpoint+"/internal/telegram/ingest",{method:"POST",headers:{
+    "authorization":"Bearer "+env.DOCUMENT_API_SECRET,"content-type":"application/pdf",
+    "x-file-name":encodeURIComponent(doc.file_name||"telegram-document.pdf"),
+    "x-telegram-channel":msg.chat?.username||String(msg.chat?.id||""),
+    "x-telegram-message-id":String(msg.message_id??""),
+    "x-telegram-file-unique-id":doc.file_unique_id||""
+   },body:bytes});
+   if(!response.ok)throw new Error("document_api_ingest_failed_"+response.status);
+   const result=await response.json();if(!result.ok)throw new Error(result.error||"document_api_ingest_failed");
+  };
   if(url.pathname==="/setup"&&request.method==="GET"){
    const html='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tesltec Telegram Bridge</title><main style="font:16px system-ui;max-width:560px;margin:32px auto;padding:20px"><h2>Tesltec Telegram Bridge</h2><p>کلید مدیریتی Cloudflare را وارد کنید.</p><input id="k" type="password" placeholder="ADMIN_SECRET" style="box-sizing:border-box;width:100%;padding:12px"><p><button id="r">بررسی اتصال تلگرام</button> <button id="m">نمایش آخرین تصویر</button></p><pre id="o" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><p><a id="a" target="_blank" rel="noopener" style="display:none">بازکردن تصویر</a></p><img id="p" style="display:none;max-width:100%;height:auto"></main><script>const k=()=>document.getElementById("k").value,o=document.getElementById("o");document.getElementById("r").onclick=async()=>{o.textContent="در حال بررسی...";try{let r=await fetch("/register",{method:"POST",headers:{Authorization:"Bearer "+k()}});o.textContent=JSON.stringify(await r.json(),null,2)}catch(e){o.textContent=e.message}};document.getElementById("m").onclick=async()=>{o.textContent="در حال جست‌وجو...";try{let r=await fetch("/latest-media",{headers:{Authorization:"Bearer "+k()}}),j=await r.json();o.textContent=JSON.stringify(j,null,2);if(j.media_url){let p=document.getElementById("p"),a=document.getElementById("a");p.src=j.media_url;p.style.display="block";a.href=j.media_url;a.style.display="inline"}}catch(e){o.textContent=e.message}};</script>';
    return new Response(html,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"}});
@@ -49,7 +69,9 @@ export default {
    const msg=update.channel_post||update.edited_channel_post||null;
    const record={update_id:update.update_id??null,received_at:new Date().toISOString(),kind:update.channel_post?"channel_post":update.edited_channel_post?"edited_channel_post":"other",message:msg?{message_id:msg.message_id??null,date:msg.date??null,chat:msg.chat?{id:msg.chat.id,title:msg.chat.title,username:msg.chat.username}:null,text:msg.text??null,caption:msg.caption??null,document:msg.document?{file_id:msg.document.file_id,file_unique_id:msg.document.file_unique_id,file_name:msg.document.file_name,mime_type:msg.document.mime_type,file_size:msg.document.file_size}:null,photos:Array.isArray(msg.photo)?msg.photo.map(p=>({file_id:p.file_id,file_unique_id:p.file_unique_id,file_size:p.file_size,width:p.width,height:p.height})):[]}:null};
    await env.UPDATES.put("update:"+String(update.update_id??Date.now()).padStart(16,"0"),JSON.stringify(record),{expirationTtl:2592000});
-   return json({ok:true,image_received:!!(record.message?.photos?.length||(record.message?.document?.mime_type||"").startsWith("image/"))});
+   const isPdf=!!(record.message?.document?.mime_type==="application/pdf"||String(record.message?.document?.file_name||"").toLowerCase().endsWith(".pdf"));
+   if(isPdf&&ctx?.waitUntil)ctx.waitUntil(forwardPdf(record.message.document,record.message).catch(e=>console.error("pdf_ingestion_failed",e.message)));
+   return json({ok:true,image_received:!!(record.message?.photos?.length||(record.message?.document?.mime_type||"").startsWith("image/")),pdf_ingestion_queued:isPdf&&!!ctx?.waitUntil});
   }
   if(!authorized)return json({ok:false,error:"unauthorized"},401);
   if(url.pathname==="/register"&&request.method==="POST"){
