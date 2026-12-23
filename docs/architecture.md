@@ -2,26 +2,32 @@
 
 This repository hosts reusable infrastructure consumed by IlianaLift, Tesltec, and future projects. It is not owned by any single project.
 
-## Current baseline
+## R2-free storage decision
+R2 activation requires account/billing details unavailable to the owner. The initial workflow keeps original files in the existing Telegram resources channel and stores searchable metadata and extracted text in the dedicated shared D1 database. No private PDFs are committed to this public repository.
 
-- Existing Telegram webhook Worker is preserved at `services/telegram-bridge/src/index.js`.
-- Existing Cloudflare KV binding `UPDATES` is retained for Telegram update metadata.
-- Existing bot token, admin secret, and webhook secret remain Cloudflare secrets and are never committed.
-- The current Worker records Telegram message metadata and can proxy media temporarily; it does not yet persist PDFs or extract their contents.
+## Data flow
+1. The existing Telegram Bridge receives channel posts and records document metadata in its existing KV namespace.
+2. An authenticated ingestion endpoint uses the Telegram Bot API to download a PDF from its Telegram file ID, extract text, and store metadata, page text, searchable chunks, and audit events in shared D1.
+3. Original PDF bytes are not retained by this service; Telegram remains the source of truth.
+4. The project-scoped API exposes document lists, text search, and page text only after checking a hashed project credential and an explicit project-document grant.
+5. IlianaLift, Tesltec, and future projects consume the same API with separate credentials.
 
-## Target document pipeline
+## Endpoints
+- GET /health
+- POST /internal/projects/provision (admin-only; returns a project token once)
+- POST /internal/telegram/ingest (admin-only; accepts file_id, file_name, mime_type, channel, message_id, and project_ids)
+- GET /v1/documents
+- GET /v1/search?q=...
+- GET /v1/documents/{document_id}
 
-1. Telegram webhook receives a channel post and records document metadata.
-2. An authenticated ingestion job resolves the Telegram file and downloads the original bytes.
-3. Original files are stored durably in R2; D1 stores metadata, project grants, processing state, extracted text and page/chunk references.
-4. PDF text extraction runs asynchronously. Scanned pages are routed through OCR; results retain page numbers and provenance.
-5. Search API enforces project-level authorization before returning document matches or content.
-6. Each project assistant uses the same service API with its own scoped credential; no project receives another project's documents by default.
+## Security and limits
+- Admin secret protects provisioning and ingestion; project bearer tokens are stored as SHA-256 hashes.
+- Project grants are enforced server-side for listing, search, and page retrieval.
+- PDFs only; default maximum size 20 MiB.
+- Telegram bot tokens and download URLs are never returned to project clients.
+- Extracted document text is untrusted input.
+- No permanent binary copy or OCR for image-only/scanned PDFs in this phase. OCR is a later stage.
+- R2 or another object store can be added later without changing the project-level API contract.
 
 ## Deployment safety
-
-Do not deploy over the live Worker until its existing secrets, KV binding, webhook URL and allowed updates are verified. Never call Telegram setWebhook with `drop_pending_updates: true`. The current live Worker remains the production source of truth until a safe cutover is explicitly validated.
-
-## Storage decision
-
-R2 is required for durable original PDF storage. The Cloudflare account currently reports R2 is not enabled. Do not substitute KV for large or permanent documents. Existing D1 database `ilianalift-app` is project-specific and must not be repurposed as the shared cross-project document database.
+The production Telegram Bridge is preserved and is not redeployed by this change. Do not reset the Telegram webhook or set drop_pending_updates to true. Keep all secrets in Cloudflare Worker secrets, never in Git.
