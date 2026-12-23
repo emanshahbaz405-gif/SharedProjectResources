@@ -27,6 +27,15 @@ jobs:
       - name: Install dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Syntax check
-        run: node --check src/index.js
+        run: npm run check
       - name: Verify PDF extraction package
-        run: node --input-type=module -e "import('unpdf').then(m => { if (typeof m.extractText !== 'function') process.exit(1); console.log('unpdf extractText export OK'); })"
+        run: npm run verify:pdf
+      - name: Bundle Worker with Wrangler
+        run: npx --yes wrangler@latest deploy --dry-run --outdir=dist --config=wrangler.toml
+      - name: Upload bundled Worker
+        uses: actions/upload-artifact@v4
+        with:
+          name: shared-document-api-bundle
+          path: services/document-api/dist/
+          if-no-files-found: error
+          retention-days: 1
