@@ -16,14 +16,15 @@ export default {
    const file=await fetch("https://api.telegram.org/file/bot"+env.TELEGRAM_BOT_TOKEN+"/"+mj.result.file_path);
    if(!file.ok)throw new Error("telegram_download_failed:"+file.status);
    const bytes=await file.arrayBuffer();if(!bytes.byteLength||bytes.byteLength>max)throw new Error("pdf_size_out_of_range:"+bytes.byteLength);
-   const endpoint=env.DOCUMENT_API_URL||"https://shared-project-resources-api.ilia-ghasemipor.workers.dev";
-   const response=await fetch(endpoint+"/internal/telegram/ingest",{method:"POST",headers:{
+   const apiService=env.DOCUMENT_API;
+   if(!apiService||typeof apiService.fetch!=="function")throw new Error("document_api_service_binding_missing");
+   const response=await apiService.fetch(new Request("https://document-api.internal/internal/telegram/ingest",{method:"POST",headers:{
     "authorization":"Bearer "+env.DOCUMENT_API_SECRET,"content-type":"application/pdf",
     "x-file-name":encodeURIComponent(doc.file_name||"telegram-document.pdf"),
     "x-telegram-channel":msg.chat?.username||String(msg.chat?.id||""),
     "x-telegram-message-id":String(msg.message_id??""),
     "x-telegram-file-unique-id":doc.file_unique_id||""
-   },body:bytes});
+   },body:bytes}));
    const responseText=await response.text();
    let result;try{result=JSON.parse(responseText)}catch{result={raw:responseText.slice(0,500)}}
    if(!response.ok||!result.ok)throw new Error("document_api_ingest_failed:"+response.status+":"+String(result.error||result.raw||"unknown").slice(0,300));
