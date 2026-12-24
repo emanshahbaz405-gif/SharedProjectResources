@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: telegram-archive-reader
@@ -43,8 +44,6 @@ jobs:
 
       - name: Download channel files and safely extract ZIP archives
         env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          BRIDGE_ADMIN_SECRET: ${{ secrets.BRIDGE_ADMIN_SECRET }}
           BRIDGE_URL: "https://tesltec-telegram-bridge.ilia-ghasemipor.workers.dev"
           TELEGRAM_CHANNEL: ${{ inputs.channel || 'SiteResourcesilianalif' }}
           MESSAGE_IDS: ${{ inputs.message_ids || '24,25,29,30,31,32,33,34,35' }}
