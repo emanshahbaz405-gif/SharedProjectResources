@@ -1,28 +1,38 @@
 # Implementation status
 
-## Completed
-- Preserved the deployed Telegram Bridge source and its existing KV binding in this public repository.
-- Created the dedicated shared EU D1 database and schema for projects, hashed credentials, documents, grants, page text, chunks, and ingestion audit events.
-- Seeded the shared D1 project registry with active project IDs `ilianalift` and `tesltec`; no project bearer credentials have been issued yet.
-- Implemented an R2-free Document API that accepts PDF bytes from the Telegram Bridge, extracts text with `unpdf`, and stores page text and page-accurate chunks in D1.
-- Added idempotent ingestion keyed by Telegram channel/message or file identity. PDFs with no extractable text are marked `ocr_pending` instead of being reported as fully indexed.
-- Added project-scoped document listing, text search, and page retrieval with server-side grant checks. New channel PDFs are intended to be granted to both registered projects under the shared-channel policy.
-- Added Telegram Bridge source changes to forward new PDF channel posts asynchronously to the shared Document API. These changes are in GitHub only and have not yet been deployed to the live Bridge.
-- Added GitHub Actions validation: dependency install, syntax check, PDF package export check, and Wrangler bundle dry-run. Latest run succeeded: `51400721502`.
-- Created the Cloudflare Git repository connection for `SharedProjectResources` on `main`.
-- Located the existing channel metadata for `10-HOME-LIFT-COMPONENTS.pdf` in the Bridge KV namespace (Telegram message 12, 1,098,692 bytes). Its content has not yet been downloaded or indexed.
+## Completed and verified
 
-## Pending deployment and integration
-- The Document API Worker `shared-project-resources-api` has not yet been deployed.
-- Cloudflare Git Builds deployment setup is pending. The connected Cloudflare API session lacks the API Tokens Write permission needed to create a dedicated build token through the API. Complete the Git-connected Worker build setup in the Cloudflare Dashboard, or reconnect Cloudflare with the required narrowly scoped permissions.
-- After deployment, set a randomly generated shared ingestion secret as `ADMIN_SECRET` on the Document API and `DOCUMENT_API_SECRET` on the Telegram Bridge. Set `DOCUMENT_API_URL` on the Bridge to the new Worker URL. Never place these values in GitHub or chat.
-- Deploy the Bridge code update through the content-only Worker script endpoint, preserving its existing Telegram bot token, webhook secret, KV binding, and webhook URL.
-- Ingest and validate the existing `10-HOME-LIFT-COMPONENTS.pdf` file; then verify page text, search results, project grants, and duplicate-delivery handling.
-- Provision separate project bearer credentials for IlianaLift and Tesltec and store them securely in their respective consumers.
-- OCR for scanned/image-only pages is not implemented yet.
+- Preserved the existing Telegram Bridge Worker and its original KV namespace; the webhook and existing media paths were not reset or replaced.
+- Deployed the shared EU D1 database and schema for projects, hashed credentials, documents, grants, page text, chunks, and ingestion audit events.
+- Deployed `shared-project-resources-api` with its D1 binding and the existing Telegram Bridge service binding.
+- Deployed the Telegram Bridge update that forwards new PDF channel posts asynchronously to the shared Document API. A new channel post was received and processed successfully.
+- Kept the shared service independent of the Tesltec repository; both IlianaLift and Tesltec have separate project IDs and document grants.
+- Successfully ingested `10-HOME-LIFT-COMPONENTS.pdf` from Telegram message 15:
+  - Telegram file size: 1,098,692 bytes.
+  - 29 pages extracted; all 29 pages contain extracted text.
+  - 31 page-aware text chunks indexed.
+  - Document status: `indexed`.
+  - Document ID: `af13230f-8ccf-4c24-ae62-e2831a724b4f`.
+  - Grants exist for both `ilianalift` and `tesltec`.
+  - Original binary remains in the Telegram channel; this workflow does not claim an R2 binary archive.
+- Confirmed the source PDF contains the Hydronic MINI 80x5 table, including ram/cylinder dimensions, maximum static pressure (5 MPa), and damping stroke (35 mm). The 80x5 row does not publish d3, so its port connection remains unresolved.
+- Corrected the indexed document's byte-size metadata using Telegram's recorded file size. The earlier ingestion attempt had failed; the subsequent retry succeeded.
+- Added idempotent ingestion keyed by Telegram channel/message or file identity.
+- Added project-scoped document listing, text search, and page retrieval with server-side grant checks.
+- Added GitHub Actions validation for dependency installation, syntax checks, PDF package exports, and Wrangler bundle dry-run. Latest main run succeeded: `51510859995`.
+- Cloudflare Git repository connection is configured for this repository on `main`.
+
+## Remaining integration work
+
+- No project bearer credentials have been issued yet (`active_credentials = 0`). Issue a separate credential for IlianaLift and Tesltec, store each only in its own consumer's secret store, and never commit or expose the raw values.
+- Connect the IlianaLift and Tesltec consumers to their own project-scoped API credentials, then verify document listing, search, and page retrieval independently for each project.
+- OCR for future scanned/image-only PDFs is not implemented. This uploaded PDF has text on all 29 pages, so OCR was not needed for this document.
+- R2 binary archival remains optional and is not required for the current searchable-text workflow.
+- Hydronic MINI 80x5's exact pressure-port location/connector and native STEP/IGES geometry remain unresolved; request the manufacturer's current drawing or written confirmation before creating a pipe route or treating the reconstruction as manufacturing CAD.
 
 ## Deployment safety
-- Existing production Telegram Bridge remains unchanged and live.
+
+- Existing production Telegram Bridge and its KV namespace remain in place.
 - Do not reset the Telegram webhook or set `drop_pending_updates: true`.
-- R2 is optional for the searchable-text workflow; it remains a future option for durable binary copies.
-- Existing project-specific database `ilianalift-app` remains untouched.
+- Do not create a second resource channel, bridge, database, or parallel ingestion pipeline.
+- The existing project-specific database `ilianalift-app` remains untouched.
