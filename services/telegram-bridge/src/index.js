@@ -2,7 +2,7 @@ let githubJwksCache=null,githubJwksFetchedAt=0;
 const b64urlBytes=value=>{const s=value.replace(/-/g,"+").replace(/_/g,"/");const p=s+"=".repeat((4-s.length%4)%4);const raw=atob(p);return Uint8Array.from(raw,x=>x.charCodeAt(0));};
 async function verifyArchiveRunner(request){
  try{
-  const token=(request.headers.get("authorization")||"").replace(/^Bearer\\s+/i,""),parts=token.split(".");
+  const token=(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,""),parts=token.split(".");
   if(parts.length!==3)return null;
   const header=JSON.parse(new TextDecoder().decode(b64urlBytes(parts[0])));
   const claims=JSON.parse(new TextDecoder().decode(b64urlBytes(parts[1])));
