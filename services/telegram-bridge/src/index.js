@@ -88,18 +88,6 @@ export default {
    })());
    return json({ok:true,image_received:!!(record.message?.photos?.length||(record.message?.document?.mime_type||"").startsWith("image/")),pdf_ingestion_queued:isPdf&&!!ctx?.waitUntil});
   }
-  if(url.pathname==="/internal/retry-pdf-once"&&request.method==="GET"){
-   const mid=url.searchParams.get("message_id")||"",token=url.searchParams.get("token")||"",key="one-time-pdf-retry:"+mid;
-   const expected=mid?await env.UPDATES.get(key):null;
-   if(!expected||token!==expected)return json({ok:false,error:"unauthorized_or_expired"},401);
-   await env.UPDATES.delete(key);
-   const list=await env.UPDATES.list({prefix:"update:",limit:1000});let record=null;
-   for(const itemKey of list.keys){const item=JSON.parse(await env.UPDATES.get(itemKey.name));if(String(item.message?.message_id)===String(mid)&&item.message?.document){record=item;break}}
-   if(!record)return json({ok:false,error:"telegram_pdf_event_not_found"},404);
-   await pdfStatus(mid,{status:"processing",filename:record.message.document.file_name||null,retry:true});
-   try{const result=await forwardPdf(record.message.document,record.message);await pdfStatus(mid,{status:"success",filename:record.message.document.file_name||null,retry:true,result});return json({ok:true,status:"success",result})}
-   catch(e){const error=String(e?.message||e).slice(0,500);await pdfStatus(mid,{status:"failed",filename:record.message.document.file_name||null,retry:true,error});return json({ok:false,status:"failed",error},502)}
-  }
   if(!authorized)return json({ok:false,error:"unauthorized"},401);
   if(url.pathname==="/pdf-ingest-status"&&request.method==="GET"){
    const mid=url.searchParams.get("message_id");if(!mid)return json({ok:false,error:"message_id_required"},400);
