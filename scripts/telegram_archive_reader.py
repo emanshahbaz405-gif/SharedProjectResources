@@ -77,23 +77,37 @@ def unpack_zip(zip_path: Path, dest: Path, depth: int, state: dict):
             if target.suffix.lower() == ".zip":
                 unpack_zip(target, target.with_suffix(""), depth + 1, state)
 
-def download_file(bot_token, file_id, target):
-    r = SESSION.get(f"https://api.telegram.org/bot{bot_token}/getFile",
-                    params={"file_id": file_id}, timeout=60)
-    if not r.ok:
-        raise RuntimeError(f"telegram_getFile_http_{r.status_code}")
-    meta = r.json()
-    if not meta.get("ok") or not meta.get("result", {}).get("file_path"):
-        raise RuntimeError("telegram_getFile_rejected_or_file_over_limit")
-    file_url = f"https://api.telegram.org/file/bot{bot_token}/{meta['result']['file_path']}"
-    with SESSION.get(file_url, stream=True, timeout=(60, 300)) as response:
-        if not response.ok:
-            raise RuntimeError(f"telegram_download_http_{response.status_code}")
-        with target.open("wb") as out:
-            for chunk in response.iter_content(1024 * 1024):
-                if chunk:
-                    out.write(chunk)
-    return meta["result"].get("file_size") or target.stat().st_size
+def github_oidc_token():
+    url = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL")
+    request_token = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+    if not url or not request_token:
+        raise RuntimeError("github_oidc_environment_unavailable")
+    response = SESSION.get(url, params={"audience": "shared-project-resources-archive"},
+                           headers={"Authorization": f"Bearer {request_token}"}, timeout=30)
+    if not response.ok:
+        raise RuntimeError(f"github_oidc_token_http_{response.status_code}")
+    token = response.json().get("value")
+    if not token:
+        raise RuntimeError("github_oidc_token_missing")
+    return token
+
+def download_file(oidc_token, message_id, target):
+    response = SESSION.get(f"{BRIDGE_URL}/archive-file", params={"message_id": message_id},
+                           headers={"Authorization": f"Bearer {oidc_token}"},
+                           stream=True, timeout=(60, 300))
+    if not response.ok:
+        try:
+            error = response.json().get("error", "bridge_download_failed")
+        except Exception:
+            error = "bridge_download_failed"
+        raise RuntimeError(f"{error}_http_{response.status_code}")
+    with target.open("wb") as out:
+        for chunk in response.iter_content(1024 * 1024):
+            if chunk:
+                out.write(chunk)
+    if not target.exists() or not target.stat().st_size:
+        raise RuntimeError("empty_telegram_download")
+    return target.stat().st_size
 
 def extract_index_pages(path: Path):
     ext = path.suffix.lower()
@@ -125,7 +139,7 @@ def extract_index_pages(path: Path):
         raise ValueError("text file exceeds indexing size limit")
     return [{"text": value, "method": "step_text" if ext in {".step", ".stp", ".igs", ".iges"} else "plain_text"}], "text"
 
-def index_file(item, bot_secret, channel):
+def index_file(item, oidc_token, channel):
     path = ROOT / item["path"]
     pages, kind = extract_index_pages(path)
     if pages is None:
@@ -145,7 +159,7 @@ def index_file(item, bot_secret, channel):
         "pages": pages,
     }
     response = SESSION.post(f"{BRIDGE_URL}/archive-index",
-                            headers={"Authorization": f"Bearer {bot_secret}"},
+                            headers={"Authorization": f"Bearer {oidc_token}"},
                             json=payload, timeout=(30, 180))
     if not response.ok:
         raise RuntimeError(f"archive_index_http_{response.status_code}:{response.text[:180]}")
@@ -159,8 +173,7 @@ def index_file(item, bot_secret, channel):
     item["index_kind"] = kind
 
 def main():
-    bot_token = os.environ["TELEGRAM_BOT_TOKEN"]
-    bridge_secret = os.environ["BRIDGE_ADMIN_SECRET"]
+    oidc_token = github_oidc_token()
     channel = os.environ.get("TELEGRAM_CHANNEL", "SiteResourcesilianalif").lstrip("@")
     ids = [int(x.strip()) for x in os.environ["MESSAGE_IDS"].split(",") if x.strip()]
     if not ids:
@@ -168,8 +181,8 @@ def main():
 
     INBOX.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
-    r = SESSION.get(f"{BRIDGE_URL}/updates", params={"limit": 100},
-                    headers={"Authorization": f"Bearer {bridge_secret}"}, timeout=60)
+    r = SESSION.get(f"{BRIDGE_URL}/archive-updates", params={"limit": 100},
+                    headers={"Authorization": f"Bearer {oidc_token}"}, timeout=60)
     if not r.ok:
         raise SystemExit(f"bridge_updates_http_{r.status_code}")
     updates = r.json().get("updates", [])
@@ -192,7 +205,7 @@ def main():
         safe_name = original_name.replace("/", "_").replace("\\", "_")
         destination = INBOX / f"{message_id}-{safe_name}"
         try:
-            actual_size = download_file(bot_token, doc["file_id"], destination)
+            actual_size = download_file(oidc_token, message_id, destination)
             item = {"message_id": message_id, "name": destination.name,
                     "bytes": destination.stat().st_size, "telegram_reported_bytes": actual_size,
                     "sha256": sha256(destination), "status": "downloaded"}
@@ -217,7 +230,7 @@ def main():
 
     for item in manifest["files"]:
         try:
-            index_file(item, bridge_secret, channel)
+            index_file(item, oidc_token, channel)
         except Exception as exc:
             item["index_status"] = "failed"
             item["index_error"] = str(exc)[:240]
