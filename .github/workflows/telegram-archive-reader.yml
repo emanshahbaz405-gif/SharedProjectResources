@@ -21,7 +21,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: telegram-archive-reader
+  group: telegram-archive-reader-oidc
   cancel-in-progress: false
 
 jobs:
