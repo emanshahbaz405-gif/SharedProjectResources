@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Validate Telegram archive reader syntax
-        run: python3 -m py_compile scripts/telegram_archive_reader.py
+        run: python3 -m py_compile ../../scripts/telegram_archive_reader.py
       - uses: actions/setup-node@v4
         with:
           node-version: 22
