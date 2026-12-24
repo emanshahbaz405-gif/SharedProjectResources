@@ -15,20 +15,23 @@ async function ingest(request,env){
  const prior=await env.DB.prepare("SELECT document_id,status FROM documents WHERE source='telegram' AND ((? IS NOT NULL AND source_channel=? AND source_message_id=?) OR (? IS NOT NULL AND source_file_unique_id=?)) LIMIT 1").bind(messageId,channel,messageId,uniqueId,uniqueId).first();
  if(prior)return {document_id:prior.document_id,status:prior.status,duplicate:true};
  const bytes=new Uint8Array(await request.arrayBuffer()),limit=Number(env.MAX_PDF_BYTES||20971520);
- if(!bytes.length||bytes.length>limit)throw Error("file_size_out_of_range");
+ const byteSize=bytes.byteLength;
+ if(!byteSize||byteSize>limit)throw Error("file_size_out_of_range");
  if(String.fromCharCode(...bytes.slice(0,5))!=="%PDF-")throw Error("invalid_pdf_signature");
- const result=await extractText(bytes,{mergePages:false}),texts=Array.isArray(result.text)?result.text:[String(result.text||"")];
+ const contentHash=await hash(bytes);
+ // unpdf may transfer/detach the supplied ArrayBuffer; parse a copy and retain original metadata.
+ const result=await extractText(bytes.slice(),{mergePages:false}),texts=Array.isArray(result.text)?result.text:[String(result.text||"")];
  const docId=uuid(),pages=texts.map((t,i)=>({n:i+1,text:String(t||"").slice(0,200000)})),parts=[];
  for(const page of pages)for(const content of chunksOf(page.text))parts.push({page:page.n,content});
  const hasText=pages.some(p=>p.text.trim().length>0),status=hasText?"indexed":"ocr_pending",stmts=[];
- stmts.push(env.DB.prepare("INSERT INTO documents (document_id,source,source_channel,source_message_id,source_file_unique_id,original_filename,mime_type,byte_size,sha256,status,page_count) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(docId,"telegram",channel,messageId,uniqueId,filename,"application/pdf",bytes.length,await hash(bytes),status,pages.length));
+ stmts.push(env.DB.prepare("INSERT INTO documents (document_id,source,source_channel,source_message_id,source_file_unique_id,original_filename,mime_type,byte_size,sha256,status,page_count) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(docId,"telegram",channel,messageId,uniqueId,filename,"application/pdf",byteSize,contentHash,status,pages.length));
  for(const p of pages)stmts.push(env.DB.prepare("INSERT INTO document_pages (document_id,page_number,text_content,extraction_method) VALUES (?,?,?,?)").bind(docId,p.n,p.text,hasText?"text":"ocr_pending"));
  for(let i=0;i<parts.length;i++)stmts.push(env.DB.prepare("INSERT INTO document_chunks (chunk_id,document_id,page_start,page_end,chunk_index,content,content_hash) VALUES (?,?,?,?,?,?,?)").bind(uuid(),docId,parts[i].page,parts[i].page,i,parts[i].content,await hash(parts[i].content)));
  const grants=["ilianalift","tesltec"];
  for(const pid of grants)stmts.push(env.DB.prepare("INSERT OR IGNORE INTO project_document_grants (project_id,document_id,granted_by) VALUES (?,?, 'channel-policy')").bind(pid,docId));
- stmts.push(env.DB.prepare("INSERT INTO ingestion_events (event_id,document_id,event_type,details_json) VALUES (?,?,?,?)").bind(uuid(),docId,"telegram_pdf_indexed",JSON.stringify({pages:pages.length,chunks:parts.length,bytes:bytes.length})));
+ stmts.push(env.DB.prepare("INSERT INTO ingestion_events (event_id,document_id,event_type,details_json) VALUES (?,?,?,?)").bind(uuid(),docId,"telegram_pdf_indexed",JSON.stringify({pages:pages.length,chunks:parts.length,bytes:byteSize})));
  await env.DB.batch(stmts);
- return {document_id:docId,filename,bytes:bytes.length,pages:pages.length,chunks:parts.length,status,projects_granted:grants,original_retained_in:"Telegram channel"};
+ return {document_id:docId,filename,bytes:byteSize,pages:pages.length,chunks:parts.length,status,projects_granted:grants,original_retained_in:"Telegram channel"};
 }
 export default {async fetch(request,env){
  const u=new URL(request.url);
