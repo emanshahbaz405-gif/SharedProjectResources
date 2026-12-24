@@ -1,6 +1,10 @@
 name: Telegram archive reader
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/telegram-archive-reader.yml"
   workflow_dispatch:
     inputs:
       message_ids:
@@ -42,8 +46,8 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           BRIDGE_ADMIN_SECRET: ${{ secrets.BRIDGE_ADMIN_SECRET }}
           BRIDGE_URL: "https://tesltec-telegram-bridge.ilia-ghasemipor.workers.dev"
-          TELEGRAM_CHANNEL: ${{ inputs.channel }}
-          MESSAGE_IDS: ${{ inputs.message_ids }}
+          TELEGRAM_CHANNEL: ${{ inputs.channel || 'SiteResourcesilianalif' }}
+          MESSAGE_IDS: ${{ inputs.message_ids || '24,25,29,30,31,32,33,34,35' }}
         run: python scripts/telegram_archive_reader.py
 
       - name: Upload one-day processing artifact
