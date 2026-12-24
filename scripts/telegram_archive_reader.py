@@ -229,7 +229,7 @@ def main():
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(destination, target)
                 manifest["files"].append({
-                    "path": str(target.relative_to(ROOT)), "name": target.name,
+                    "path": str(target.relative_to(ROOT.resolve())), "name": target.name,
                     "bytes": target.stat().st_size, "sha256": sha256(target),
                     "extension": target.suffix.lower(), "source_message_id": message_id,
                 })
