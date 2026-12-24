@@ -18,7 +18,8 @@ async function verifyArchiveRunner(request){
   return await crypto.subtle.verify("RSASSA-PKCS1-v1_5",key,b64urlBytes(parts[2]),new TextEncoder().encode(parts[0]+"."+parts[1]))?claims:null;
  }catch{return null;}
 }
-\nexport default {
+
+export default {
  async fetch(request, env, ctx) {
   const url = new URL(request.url);
   const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
