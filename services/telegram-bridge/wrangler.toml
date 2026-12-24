@@ -6,5 +6,9 @@ compatibility_date = "2026-12-23"
 binding = "UPDATES"
 id = "eab837e8dc1b4386924687766d500e26"
 
+[[services]]
+binding = "DOCUMENT_API"
+service = "shared-project-resources-api"
+
 # Secrets are configured in Cloudflare, never committed here:
 # ADMIN_SECRET, TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET
