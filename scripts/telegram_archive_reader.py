@@ -1,17 +1,29 @@
 #!/usr/bin/env python3
-"""Download Telegram channel files through Bot API and safely unpack ZIP archives."""
-import hashlib, json, os, shutil, zipfile
+"""Download Telegram resources, safely unpack ZIPs, and index extracted text in shared D1."""
+import hashlib
+import json
+import mimetypes
+import os
+import shutil
+import zipfile
 from pathlib import Path, PurePosixPath
+
 import requests
+from pypdf import PdfReader
 
 ROOT = Path("work")
 INBOX = ROOT / "telegram-originals"
 OUT = ROOT / "extracted"
-BRIDGE_URL = os.environ.get("BRIDGE_URL", "https://tesltec-telegram-bridge.ilia-ghasemipor.workers.dev")
+BRIDGE_URL = os.environ.get("BRIDGE_URL", "https://tesltec-telegram-bridge.ilia-ghasemipor.workers.dev").rstrip("/")
 MAX_ENTRY = 250 * 1024 * 1024
 MAX_TOTAL = 1500 * 1024 * 1024
 MAX_ENTRIES = 5000
 MAX_DEPTH = 3
+MAX_INDEX_TEXT = 1_200_000
+INDEXABLE = {".pdf", ".txt", ".md", ".csv", ".json", ".xml", ".yaml", ".yml",
+             ".html", ".htm", ".ini", ".cfg", ".log", ".step", ".stp",
+             ".igs", ".iges", ".dxf"}
+SESSION = requests.Session()
 
 def sha256(path):
     h = hashlib.sha256()
@@ -60,21 +72,21 @@ def unpack_zip(zip_path: Path, dest: Path, depth: int, state: dict):
                 "path": str(target.relative_to(ROOT)), "name": target.name,
                 "bytes": target.stat().st_size, "sha256": sha256(target),
                 "extension": target.suffix.lower(), "source_archive": zip_path.name,
+                "source_message_id": state["message_id"],
             })
             if target.suffix.lower() == ".zip":
                 unpack_zip(target, target.with_suffix(""), depth + 1, state)
 
 def download_file(bot_token, file_id, target):
-    meta_url = f"https://api.telegram.org/bot{bot_token}/getFile"
-    r = requests.get(meta_url, params={"file_id": file_id}, timeout=60)
+    r = SESSION.get(f"https://api.telegram.org/bot{bot_token}/getFile",
+                    params={"file_id": file_id}, timeout=60)
     if not r.ok:
         raise RuntimeError(f"telegram_getFile_http_{r.status_code}")
     meta = r.json()
     if not meta.get("ok") or not meta.get("result", {}).get("file_path"):
-        # Never include the request URL or bot token in logs.
         raise RuntimeError("telegram_getFile_rejected_or_file_over_limit")
     file_url = f"https://api.telegram.org/file/bot{bot_token}/{meta['result']['file_path']}"
-    with requests.get(file_url, stream=True, timeout=(60, 300)) as response:
+    with SESSION.get(file_url, stream=True, timeout=(60, 300)) as response:
         if not response.ok:
             raise RuntimeError(f"telegram_download_http_{response.status_code}")
         with target.open("wb") as out:
@@ -82,6 +94,69 @@ def download_file(bot_token, file_id, target):
                 if chunk:
                     out.write(chunk)
     return meta["result"].get("file_size") or target.stat().st_size
+
+def extract_index_pages(path: Path):
+    ext = path.suffix.lower()
+    if ext not in INDEXABLE:
+        return None, "unsupported_binary"
+    if ext == ".pdf":
+        reader = PdfReader(str(path), strict=False)
+        if len(reader.pages) > 100:
+            raise ValueError("PDF page limit for indexing exceeded")
+        pages = []
+        total = 0
+        for page in reader.pages:
+            value = (page.extract_text() or "")[:200000]
+            total += len(value)
+            if total > MAX_INDEX_TEXT:
+                raise ValueError("PDF extracted text limit exceeded")
+            pages.append({"text": value, "method": "pdf_text"})
+        return pages, "pdf"
+    raw = path.read_bytes()
+    if len(raw) > MAX_INDEX_TEXT:
+        raise ValueError("text file exceeds indexing size limit")
+    if b"\x00" in raw[:8192]:
+        return None, "binary_content"
+    try:
+        value = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        value = raw.decode("latin-1")
+    if len(value) > MAX_INDEX_TEXT:
+        raise ValueError("text file exceeds indexing size limit")
+    return [{"text": value, "method": "step_text" if ext in {".step", ".stp", ".igs", ".iges"} else "plain_text"}], "text"
+
+def index_file(item, bot_secret, channel):
+    path = ROOT / item["path"]
+    pages, kind = extract_index_pages(path)
+    if pages is None:
+        item["index_status"] = "skipped"
+        item["index_reason"] = kind
+        return
+    relative = item["path"]
+    unique = hashlib.sha256((str(item["source_message_id"]) + ":" + relative + ":" + item["sha256"]).encode()).hexdigest()
+    payload = {
+        "filename": item["name"],
+        "mime_type": mimetypes.guess_type(item["name"])[0] or "application/octet-stream",
+        "byte_size": item["bytes"],
+        "sha256": item["sha256"],
+        "source_channel": channel,
+        "source_message_id": str(item["source_message_id"]),
+        "source_file_unique_id": "archive:" + unique,
+        "pages": pages,
+    }
+    response = SESSION.post(f"{BRIDGE_URL}/archive-index",
+                            headers={"Authorization": f"Bearer {bot_secret}"},
+                            json=payload, timeout=(30, 180))
+    if not response.ok:
+        raise RuntimeError(f"archive_index_http_{response.status_code}:{response.text[:180]}")
+    result = response.json()
+    if not result.get("ok"):
+        raise RuntimeError("archive_index_rejected:" + str(result.get("error", "unknown"))[:180])
+    doc = result.get("document", {})
+    item["index_status"] = "indexed" if not doc.get("duplicate") else "already_indexed"
+    item["document_id"] = doc.get("document_id")
+    item["chunks"] = doc.get("chunks", 0)
+    item["index_kind"] = kind
 
 def main():
     bot_token = os.environ["TELEGRAM_BOT_TOKEN"]
@@ -93,8 +168,8 @@ def main():
 
     INBOX.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
-    r = requests.get(f"{BRIDGE_URL}/updates", params={"limit": 100},
-                     headers={"Authorization": f"Bearer {bridge_secret}"}, timeout=60)
+    r = SESSION.get(f"{BRIDGE_URL}/updates", params={"limit": 100},
+                    headers={"Authorization": f"Bearer {bridge_secret}"}, timeout=60)
     if not r.ok:
         raise SystemExit(f"bridge_updates_http_{r.status_code}")
     updates = r.json().get("updates", [])
@@ -123,7 +198,7 @@ def main():
                     "sha256": sha256(destination), "status": "downloaded"}
             manifest["downloads"].append(item)
             if destination.suffix.lower() == ".zip":
-                state = {"entries": 0, "expanded": 0, "files": manifest["files"]}
+                state = {"entries": 0, "expanded": 0, "files": manifest["files"], "message_id": message_id}
                 unpack_zip(destination, OUT / f"message-{message_id}", 1, state)
                 item["extracted_entries"] = state["entries"]
                 item["expanded_bytes"] = state["expanded"]
@@ -140,11 +215,20 @@ def main():
             destination.unlink(missing_ok=True)
             manifest["downloads"].append({"message_id": message_id, "status": "failed", "error": str(exc)[:240]})
 
+    for item in manifest["files"]:
+        try:
+            index_file(item, bridge_secret, channel)
+        except Exception as exc:
+            item["index_status"] = "failed"
+            item["index_error"] = str(exc)[:240]
+
     (ROOT / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({
         "downloaded": len([x for x in manifest["downloads"] if x["status"] == "downloaded"]),
         "failed_or_missing": len([x for x in manifest["downloads"] if x["status"] != "downloaded"]),
         "extracted_files": len(manifest["files"]),
+        "indexed": len([x for x in manifest["files"] if x.get("index_status") in ("indexed", "already_indexed")]),
+        "index_failed": len([x for x in manifest["files"] if x.get("index_status") == "failed"]),
         "manifest": str(ROOT / "manifest.json"),
     }, ensure_ascii=False))
 
