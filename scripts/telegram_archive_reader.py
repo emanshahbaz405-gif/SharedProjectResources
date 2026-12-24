@@ -69,7 +69,7 @@ def unpack_zip(zip_path: Path, dest: Path, depth: int, state: dict):
             with zf.open(info) as src, target.open("wb") as dst:
                 shutil.copyfileobj(src, dst, 1024 * 1024)
             state["files"].append({
-                "path": str(target.relative_to(ROOT)), "name": target.name,
+                "path": str(target.relative_to(ROOT.resolve())), "name": target.name,
                 "bytes": target.stat().st_size, "sha256": sha256(target),
                 "extension": target.suffix.lower(), "source_archive": zip_path.name,
                 "source_message_id": state["message_id"],
@@ -109,6 +109,10 @@ def download_file(oidc_token, message_id, target):
         raise RuntimeError("empty_telegram_download")
     return target.stat().st_size
 
+def split_text_pages(value, method):
+    return [{"text": value[i:i + 180000], "method": method}
+            for i in range(0, len(value), 180000)] or [{"text": "", "method": method}]
+
 def extract_index_pages(path: Path):
     ext = path.suffix.lower()
     if ext not in INDEXABLE:
@@ -127,25 +131,30 @@ def extract_index_pages(path: Path):
             pages.append({"text": value, "method": "pdf_text"})
         return pages, "pdf"
     raw = path.read_bytes()
-    if len(raw) > MAX_INDEX_TEXT:
-        raise ValueError("text file exceeds indexing size limit")
     if b"\x00" in raw[:8192]:
         return None, "binary_content"
+    step_ext = {".step", ".stp", ".igs", ".iges"}
+    method = "step_text" if ext in step_ext else "plain_text"
+    if ext in step_ext and len(raw) > MAX_INDEX_TEXT:
+        raw = raw[:850000] + b"\n\n[STEP text excerpt truncated; full original remains in Telegram.]\n\n" + raw[-100000:]
+        method = "step_text_partial"
+    elif len(raw) > MAX_INDEX_TEXT:
+        raise ValueError("text file exceeds indexing size limit")
     try:
         value = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
         value = raw.decode("latin-1")
     if len(value) > MAX_INDEX_TEXT:
         raise ValueError("text file exceeds indexing size limit")
-    return [{"text": value, "method": "step_text" if ext in {".step", ".stp", ".igs", ".iges"} else "plain_text"}], "text"
+    return split_text_pages(value, method), "step_partial" if method == "step_text_partial" else ("step" if ext in step_ext else "text")
 
 def index_file(item, oidc_token, channel):
     path = ROOT / item["path"]
     pages, kind = extract_index_pages(path)
     if pages is None:
-        item["index_status"] = "skipped"
-        item["index_reason"] = kind
-        return
+        summary = f"Binary resource metadata only. Filename: {item['name']}. Extension: {item['extension']}. Bytes: {item['bytes']}. SHA-256: {item['sha256']}. Original binary remains in the Telegram resource channel; geometry is not extracted."
+        pages = [{"text": summary, "method": "binary_metadata"}]
+        kind = "binary_metadata"
     relative = item["path"]
     unique = hashlib.sha256((str(item["source_message_id"]) + ":" + relative + ":" + item["sha256"]).encode()).hexdigest()
     payload = {
