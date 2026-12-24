@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "services/document-api/**"
+      - "services/telegram-bridge/**"
       - "scripts/telegram_archive_reader.py"
       - ".github/workflows/document-api-ci.yml"
       - ".github/workflows/telegram-archive-reader.yml"
@@ -30,8 +31,10 @@ jobs:
           cache-dependency-path: services/document-api/package.json
       - name: Install dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
-      - name: Syntax check
+      - name: Syntax check document API
         run: npm run check
+      - name: Syntax check Telegram bridge
+        run: node --check ../telegram-bridge/src/index.js
       - name: Verify PDF extraction package
         run: npm run verify:pdf
       - name: Bundle Worker with Wrangler
