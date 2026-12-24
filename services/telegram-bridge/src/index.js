@@ -1,4 +1,24 @@
-export default {
+let githubJwksCache=null,githubJwksFetchedAt=0;
+const b64urlBytes=value=>{const s=value.replace(/-/g,"+").replace(/_/g,"/");const p=s+"=".repeat((4-s.length%4)%4);const raw=atob(p);return Uint8Array.from(raw,x=>x.charCodeAt(0));};
+async function verifyArchiveRunner(request){
+ try{
+  const token=(request.headers.get("authorization")||"").replace(/^Bearer\\s+/i,""),parts=token.split(".");
+  if(parts.length!==3)return null;
+  const header=JSON.parse(new TextDecoder().decode(b64urlBytes(parts[0])));
+  const claims=JSON.parse(new TextDecoder().decode(b64urlBytes(parts[1])));
+  const now=Math.floor(Date.now()/1000),aud="shared-project-resources-archive";
+  if(header.alg!=="RS256"||!header.kid||claims.iss!=="https://token.actions.githubusercontent.com")return null;
+  if(!(claims.aud===aud||(Array.isArray(claims.aud)&&claims.aud.includes(aud))))return null;
+  if(claims.repository!=="emanshahbaz405-gif/SharedProjectResources"||claims.ref!=="refs/heads/main")return null;
+  if(claims.workflow_ref!=="emanshahbaz405-gif/SharedProjectResources/.github/workflows/telegram-archive-reader.yml@refs/heads/main")return null;
+  if(!Number.isFinite(claims.exp)||claims.exp<now||Number(claims.nbf||0)>now+30)return null;
+  if(!githubJwksCache||Date.now()-githubJwksFetchedAt>900000){const r=await fetch("https://token.actions.githubusercontent.com/.well-known/jwks");if(!r.ok)return null;githubJwksCache=await r.json();githubJwksFetchedAt=Date.now();}
+  const jwk=githubJwksCache.keys?.find(k=>k.kid===header.kid&&k.kty==="RSA");if(!jwk)return null;
+  const key=await crypto.subtle.importKey("jwk",jwk,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["verify"]);
+  return await crypto.subtle.verify("RSASSA-PKCS1-v1_5",key,b64urlBytes(parts[2]),new TextEncoder().encode(parts[0]+"."+parts[1]))?claims:null;
+ }catch{return null;}
+}
+\nexport default {
  async fetch(request, env, ctx) {
   const url = new URL(request.url);
   const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
@@ -89,20 +109,41 @@ export default {
    })());
    return json({ok:true,image_received:!!(record.message?.photos?.length||(record.message?.document?.mime_type||"").startsWith("image/")),pdf_ingestion_queued:isPdf&&!!ctx?.waitUntil});
   }
-  if(!authorized)return json({ok:false,error:"unauthorized"},401);
+  if(url.pathname==="/archive-updates"&&request.method==="GET"){
+   if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
+   const list=await env.UPDATES.list({prefix:"update:",limit:1000});
+   const items=await Promise.all(list.keys.slice().reverse().map(async k=>JSON.parse(await env.UPDATES.get(k.name))));
+   return json({ok:true,count:items.length,updates:items.slice(0,100)});
+  }
+  if(url.pathname==="/archive-file"&&request.method==="GET"){
+   if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
+   if(!env.TELEGRAM_BOT_TOKEN)return json({ok:false,error:"telegram_bot_unavailable"},503);
+   const mid=url.searchParams.get("message_id");if(!mid)return json({ok:false,error:"message_id_required"},400);
+   const list=await env.UPDATES.list({prefix:"update:",limit:1000});let record=null;
+   for(const k of list.keys){const item=JSON.parse(await env.UPDATES.get(k.name));if(String(item.message?.message_id)===mid&&item.message?.chat?.username==="SiteResourcesilianalif"&&item.message?.document?.file_id){record=item;break}}
+   if(!record)return json({ok:false,error:"channel_document_not_found"},404);
+   const doc=record.message.document,max=20*1024*1024;
+   if(Number(doc.file_size||0)>max)return json({ok:false,error:"telegram_hosted_bot_api_file_limit",byte_length:doc.file_size||null,max_bytes:max},413);
+   const mr=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/getFile?file_id="+encodeURIComponent(doc.file_id)),mj=await mr.json();
+   if(!mr.ok||!mj.ok||!mj.result?.file_path)return json({ok:false,error:"telegram_file_unavailable"},502);
+   const fr=await fetch("https://api.telegram.org/file/bot"+env.TELEGRAM_BOT_TOKEN+"/"+mj.result.file_path);
+   if(!fr.ok)return json({ok:false,error:"telegram_download_failed"},502);
+   return new Response(fr.body,{headers:{"content-type":fr.headers.get("content-type")||"application/octet-stream","cache-control":"no-store","x-content-type-options":"nosniff","content-disposition":"attachment; filename*=UTF-8''"+encodeURIComponent(doc.file_name||("telegram-"+mid+".bin"))}});
+  }
   if(url.pathname==="/archive-index"&&request.method==="POST"){
-   if(!authorized)return json({ok:false,error:"unauthorized"},401);
-   if(!env.DOCUMENT_API_SECRET)return json({ok:false,error:"document_api_secret_missing"},503);
-   const apiService=env.DOCUMENT_API;
-   if(!apiService||typeof apiService.fetch!=="function")return json({ok:false,error:"document_api_service_binding_missing"},503);
-   const raw=await request.text();
-   if(raw.length>6*1024*1024)return json({ok:false,error:"archive_entry_payload_too_large"},413);
+   if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
+   if(!env.DOCUMENT_API_SECRET||!env.DOCUMENT_API||typeof env.DOCUMENT_API.fetch!=="function")return json({ok:false,error:"document_api_binding_or_secret_missing"},503);
+   const raw=await request.text();if(raw.length>6*1024*1024)return json({ok:false,error:"archive_entry_payload_too_large"},413);
    let body;try{body=JSON.parse(raw)}catch{return json({ok:false,error:"invalid_json"},400)}
-   const response=await apiService.fetch(new Request("https://document-api.internal/internal/telegram/archive-index",{method:"POST",headers:{"authorization":"Bearer "+env.DOCUMENT_API_SECRET,"content-type":"application/json"},body:JSON.stringify(body)}));
-   const responseText=await response.text();
-   let result;try{result=JSON.parse(responseText)}catch{result={error:responseText.slice(0,400)}}
+   const mid=String(body.source_message_id||"");
+   const list=await env.UPDATES.list({prefix:"update:",limit:1000});let trusted=false;
+   for(const k of list.keys){const item=JSON.parse(await env.UPDATES.get(k.name));if(String(item.message?.message_id)===mid&&item.message?.chat?.username==="SiteResourcesilianalif"&&item.message?.document?.file_id){trusted=true;break}}
+   if(!trusted||body.source_channel!=="SiteResourcesilianalif")return json({ok:false,error:"source_message_not_in_allowed_channel"},403);
+   const response=await env.DOCUMENT_API.fetch(new Request("https://document-api.internal/internal/telegram/archive-index",{method:"POST",headers:{"authorization":"Bearer "+env.DOCUMENT_API_SECRET,"content-type":"application/json"},body:JSON.stringify(body)}));
+   const responseText=await response.text();let result;try{result=JSON.parse(responseText)}catch{result={error:responseText.slice(0,400)}}
    return json(result,response.status);
   }
+  if(!authorized)return json({ok:false,error:"unauthorized"},401);
   if(url.pathname==="/pdf-ingest-status"&&request.method==="GET"){
    const mid=url.searchParams.get("message_id");if(!mid)return json({ok:false,error:"message_id_required"},400);
    const value=await env.UPDATES.get("pdf-ingest:"+mid);return value?json({ok:true,status:JSON.parse(value)}):json({ok:false,error:"status_not_found"},404);
