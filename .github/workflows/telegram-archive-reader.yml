@@ -35,7 +35,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install downloader
-        run: python -m pip install --disable-pip-version-check "requests==2.32.5"
+        run: python -m pip install --disable-pip-version-check "requests==2.32.5" "pypdf>=5.0,<6"
 
       - name: Download channel files and safely extract ZIP archives
         env:
