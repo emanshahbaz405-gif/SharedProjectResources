@@ -103,9 +103,15 @@ def main():
 
     for message_id in ids:
         msg = by_id.get(str(message_id))
-        doc = msg.get("document") if msg else None
-        if not doc or not doc.get("file_id"):
+        if not msg:
             manifest["downloads"].append({"message_id": message_id, "status": "not_found_in_bridge_updates"})
+            continue
+        if (msg.get("chat") or {}).get("username") != channel:
+            manifest["downloads"].append({"message_id": message_id, "status": "channel_mismatch"})
+            continue
+        doc = msg.get("document")
+        if not doc or not doc.get("file_id"):
+            manifest["downloads"].append({"message_id": message_id, "status": "not_a_document_or_missing_file_id"})
             continue
         original_name = Path(doc.get("file_name") or f"telegram-{message_id}.bin").name
         safe_name = original_name.replace("/", "_").replace("\\", "_")
