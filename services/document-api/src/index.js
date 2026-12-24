@@ -7,6 +7,32 @@ const uuid=()=>crypto.randomUUID();
 const chunksOf=s=>{const t=s.replace(/\u0000/g,"").replace(/[ \t]+/g," ").trim(),a=[];let p=0;while(p<t.length){let e=Math.min(t.length,p+1800);if(e<t.length){const b=t.lastIndexOf(" ",e);if(b>p+1100)e=b;}const v=t.slice(p,e).trim();if(v)a.push(v);if(e>=t.length)break;p=Math.max(p+1,e-180);}return a;};
 const isAdmin=(r,e)=>!!e.ADMIN_SECRET&&r.headers.get("authorization")==="Bearer "+e.ADMIN_SECRET;
 async function getProject(r,e){const token=(r.headers.get("authorization")||"").replace(/^Bearer\s+/i,"");if(!token||token.length>512)return null;return e.DB.prepare("SELECT p.project_id,p.name FROM project_credentials c JOIN projects p ON p.project_id=c.project_id WHERE c.secret_hash=? AND c.revoked_at IS NULL AND p.status='active' LIMIT 1").bind(await hash(token)).first();}
+async function ingestArchiveEntry(body,env){
+ const filename=String(body.filename||"archive-entry.txt").replaceAll("\\","/").split("/").pop().slice(0,240);
+ const channel=String(body.source_channel||"SiteResourcesilianalif").slice(0,128);
+ const messageId=String(body.source_message_id||"").slice(0,64)||null;
+ const uniqueId=String(body.source_file_unique_id||"").slice(0,240)||null;
+ const mime=String(body.mime_type||"text/plain").slice(0,128);
+ const byteSize=Math.max(0,Number(body.byte_size)||0);
+ const incoming=Array.isArray(body.pages)?body.pages:[];
+ if(!messageId||!uniqueId||!incoming.length||incoming.length>100)throw Error("archive_entry_metadata_or_pages_invalid");
+ const totalText=incoming.reduce((n,p)=>n+String(p.text||"").length,0);
+ if(totalText>5*1024*1024)throw Error("archive_entry_text_too_large");
+ const prior=await env.DB.prepare("SELECT document_id,status FROM documents WHERE source='telegram_archive' AND source_file_unique_id=? LIMIT 1").bind(uniqueId).first();
+ if(prior)return {document_id:prior.document_id,status:prior.status,duplicate:true};
+ const docId=uuid(),pages=incoming.map((p,i)=>({n:i+1,text:String(p.text||"").slice(0,200000),method:String(p.method||"archive_text").slice(0,40)})),parts=[];
+ for(const page of pages)for(const content of chunksOf(page.text))parts.push({page:page.n,content});
+ if(parts.length>700)throw Error("archive_entry_chunk_limit_exceeded");
+ const hasText=pages.some(p=>p.text.trim().length>0),status=hasText?"indexed":"ocr_pending",stmts=[];
+ stmts.push(env.DB.prepare("INSERT INTO documents (document_id,source,source_channel,source_message_id,source_file_unique_id,original_filename,mime_type,byte_size,sha256,status,page_count) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(docId,"telegram_archive",channel,messageId,uniqueId,filename,mime,byteSize,String(body.sha256||"").slice(0,64)||null,status,pages.length));
+ for(const p of pages)stmts.push(env.DB.prepare("INSERT INTO document_pages (document_id,page_number,text_content,extraction_method) VALUES (?,?,?,?)").bind(docId,p.n,p.text,p.method));
+ for(let i=0;i<parts.length;i++)stmts.push(env.DB.prepare("INSERT INTO document_chunks (chunk_id,document_id,page_start,page_end,chunk_index,content,content_hash) VALUES (?,?,?,?,?,?,?)").bind(uuid(),docId,parts[i].page,parts[i].page,i,parts[i].content,await hash(parts[i].content)));
+ for(const pid of ["ilianalift","tesltec"])stmts.push(env.DB.prepare("INSERT OR IGNORE INTO project_document_grants (project_id,document_id,granted_by) VALUES (?,?, 'channel-policy')").bind(pid,docId));
+ stmts.push(env.DB.prepare("INSERT INTO ingestion_events (event_id,document_id,event_type,details_json) VALUES (?,?,?,?)").bind(uuid(),docId,"telegram_archive_file_indexed",JSON.stringify({filename,bytes:byteSize,pages:pages.length,chunks:parts.length,sha256:body.sha256||null})));
+ await env.DB.batch(stmts);
+ return {document_id:docId,filename,bytes:byteSize,pages:pages.length,chunks:parts.length,status,projects_granted:["ilianalift","tesltec"],original_retained_in:"Telegram channel"};
+}
+
 async function ingest(request,env){
  const filename=decodeURIComponent(request.headers.get("x-file-name")||"telegram-document.pdf").slice(0,240);
  const channel=request.headers.get("x-telegram-channel")||null;
@@ -43,6 +69,13 @@ export default {async fetch(request,env){
   await env.DB.prepare("INSERT INTO projects (project_id,name) VALUES (?,?) ON CONFLICT(project_id) DO UPDATE SET name=excluded.name,status='active'").bind(b.project_id,b.name).run();
   await env.DB.prepare("INSERT INTO project_credentials (credential_id,project_id,secret_hash,label) VALUES (?,?,?,?)").bind(uuid(),b.project_id,await hash(token),"initial-service-key").run();
   return json({ok:true,project_id:b.project_id,project_token:token,warning:"Store securely; shown only once."},201);
+ }
+ if(request.method==="POST"&&u.pathname==="/internal/telegram/archive-index"){
+  if(!isAdmin(request,env))return json({ok:false,error:"unauthorized"},401);
+  try{
+   const body=await request.json();
+   return json({ok:true,document:await ingestArchiveEntry(body,env)},201);
+  }catch(e){return json({ok:false,error:e.message||"archive_index_failed"},422);}
  }
  if(request.method==="POST"&&u.pathname==="/internal/telegram/ingest"){
   if(!isAdmin(request,env))return json({ok:false,error:"unauthorized"},401);
