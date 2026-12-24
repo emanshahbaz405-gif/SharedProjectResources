@@ -90,6 +90,19 @@ export default {
    return json({ok:true,image_received:!!(record.message?.photos?.length||(record.message?.document?.mime_type||"").startsWith("image/")),pdf_ingestion_queued:isPdf&&!!ctx?.waitUntil});
   }
   if(!authorized)return json({ok:false,error:"unauthorized"},401);
+  if(url.pathname==="/archive-index"&&request.method==="POST"){
+   if(!authorized)return json({ok:false,error:"unauthorized"},401);
+   if(!env.DOCUMENT_API_SECRET)return json({ok:false,error:"document_api_secret_missing"},503);
+   const apiService=env.DOCUMENT_API;
+   if(!apiService||typeof apiService.fetch!=="function")return json({ok:false,error:"document_api_service_binding_missing"},503);
+   const raw=await request.text();
+   if(raw.length>6*1024*1024)return json({ok:false,error:"archive_entry_payload_too_large"},413);
+   let body;try{body=JSON.parse(raw)}catch{return json({ok:false,error:"invalid_json"},400)}
+   const response=await apiService.fetch(new Request("https://document-api.internal/internal/telegram/archive-index",{method:"POST",headers:{"authorization":"Bearer "+env.DOCUMENT_API_SECRET,"content-type":"application/json"},body:JSON.stringify(body)}));
+   const responseText=await response.text();
+   let result;try{result=JSON.parse(responseText)}catch{result={error:responseText.slice(0,400)}}
+   return json(result,response.status);
+  }
   if(url.pathname==="/pdf-ingest-status"&&request.method==="GET"){
    const mid=url.searchParams.get("message_id");if(!mid)return json({ok:false,error:"message_id_required"},400);
    const value=await env.UPDATES.get("pdf-ingest:"+mid);return value?json({ok:true,status:JSON.parse(value)}):json({ok:false,error:"status_not_found"},404);
