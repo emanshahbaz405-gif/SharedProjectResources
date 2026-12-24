@@ -19,7 +19,7 @@ MAX_ENTRY = 250 * 1024 * 1024
 MAX_TOTAL = 1500 * 1024 * 1024
 MAX_ENTRIES = 5000
 MAX_DEPTH = 3
-MAX_INDEX_TEXT = 1_200_000
+MAX_INDEX_TEXT = 1_000_000
 INDEXABLE = {".pdf", ".txt", ".md", ".csv", ".json", ".xml", ".yaml", ".yml",
              ".html", ".htm", ".ini", ".cfg", ".log", ".step", ".stp",
              ".igs", ".iges", ".dxf"}
