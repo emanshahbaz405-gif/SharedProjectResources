@@ -16,7 +16,7 @@ Supported text-indexed formats include PDF text, TXT, Markdown, CSV, JSON, XML, 
 - Original Telegram files remain in the public shared Telegram resource channel. The GitHub artifact is temporary (one day); D1 stores extracted text and metadata, not permanent binary copies.
 
 ## Telegram download limitation
-The actual run successfully downloaded the 20,439,449-byte ZIPs at message IDs 24 and 34. The 104 MB ZIP at message 35 was rejected by the hosted Telegram Bot API with HTTP 413. It remains unindexed and needs to be split into smaller Telegram uploads or fetched through a separately operated local Bot API server. The implementation reports this explicitly rather than silently skipping the file.
+The actual runs downloaded and indexed the smaller resources, including the 20,439,449-byte ZIPs at message IDs 24 and 34. The 30.7 MB PDF at message 27 and the 104 MB ZIP at message 35 exceed the hosted Telegram Bot API 20 MB download limit; neither is included in the indexed archive set. The SHA256SUMS manifest at message 28 is included in the next pass. The two oversized source files still need to be split into smaller Telegram uploads or fetched through a separately operated local Bot API server. The workflow reports the limit explicitly rather than silently skipping either file.
 
 ## Run and verification
 The workflow supports manual execution from GitHub Actions and a push trigger when the workflow file is updated on `main`. Its manifest records each download, extracted file, hash, and D1 indexing result. A successful CI syntax/build check is not proof of successful indexing; confirm the workflow result and query the project document/search API or D1 before declaring ingestion complete.
