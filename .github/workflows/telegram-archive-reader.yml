@@ -10,7 +10,7 @@ on:
       message_ids:
         description: "Comma-separated Telegram channel message IDs"
         required: true
-        default: "34"
+        default: "latest"
       channel:
         description: "Telegram channel username"
         required: true
@@ -53,7 +53,7 @@ jobs:
         env:
           BRIDGE_URL: "https://tesltec-telegram-bridge.ilia-ghasemipor.workers.dev"
           TELEGRAM_CHANNEL: ${{ inputs.channel || 'SiteResourcesilianalif' }}
-          MESSAGE_IDS: ${{ inputs.message_ids || '34' }}
+          MESSAGE_IDS: ${{ inputs.message_ids || 'latest' }}
         run: python scripts/telegram_archive_reader.py
 
       - name: Inspect extracted CAD geometry with OCCT
