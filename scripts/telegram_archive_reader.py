@@ -22,9 +22,7 @@ MAX_TOTAL = 1500 * 1024 * 1024
 MAX_ENTRIES = 5000
 MAX_DEPTH = 3
 MAX_INDEX_TEXT = 1_000_000
-INDEXABLE = {".pdf", ".txt", ".md", ".csv", ".json", ".xml", ".yaml", ".yml",
-             ".html", ".htm", ".ini", ".cfg", ".log", ".step", ".stp",
-             ".igs", ".iges", ".dxf"}
+INDEXABLE = {".pdf", ".txt", ".md", ".csv", ".json", ".xml", ".yaml", ".yml", ".html", ".htm", ".ini", ".cfg", ".log", ".step", ".stp", ".igs", ".iges", ".dxf", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp"}
 SESSION = requests.Session()
 
 def sha256(path):
@@ -175,8 +173,11 @@ def github_oidc_token():
         raise RuntimeError("github_oidc_token_missing")
     return token
 
-def download_file(oidc_token, message_id, target):
-    response = SESSION.get(f"{BRIDGE_URL}/archive-file", params={"message_id": message_id},
+def download_file(oidc_token, message_id, target, file_unique_id=None):
+    params = {"message_id": message_id}
+    if file_unique_id:
+        params["file_unique_id"] = file_unique_id
+    response = SESSION.get(f"{BRIDGE_URL}/archive-file", params=params,
                            headers={"Authorization": f"Bearer {oidc_token}"},
                            stream=True, timeout=(60, 300))
     if not response.ok:
@@ -225,19 +226,24 @@ def extract_index_pages(path: Path):
                     if rendered.returncode != 0 or not image_path.exists():
                         raise ValueError(f"PDF page {page_number} render failed: {rendered.stderr[-180:]}")
                     recognized = subprocess.run(
-                        ["tesseract", str(image_path), "stdout", "-l", "chi_sim+eng", "--psm", "11"],
+                        ["tesseract", str(image_path), "stdout", "-l", "fas+eng+chi_sim", "--psm", "11"],
                         check=False, capture_output=True, text=True, timeout=180,
                     )
                     if recognized.returncode != 0:
                         raise ValueError(f"PDF page {page_number} OCR failed: {recognized.stderr[-180:]}")
                     value = recognized.stdout[:200000]
-                    method = "pdf_ocr_chi_sim_eng"
+                    method = "pdf_ocr_fas_eng_chi_sim"
                     ocr_count += 1
                 total += len(value)
                 if total > MAX_INDEX_TEXT:
                     raise ValueError("PDF extracted/OCR text limit exceeded")
                 pages.append({"text": value, "method": method})
         return pages, "pdf_ocr" if ocr_count else "pdf"
+    if ext in {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp"}:
+        recognized = subprocess.run(["tesseract", str(path), "stdout", "-l", "fas+eng+chi_sim", "--psm", "11"], check=False, capture_output=True, text=True, timeout=180)
+        if recognized.returncode != 0:
+            raise ValueError(f"image OCR failed: {recognized.stderr[-180:]}")
+        return split_text_pages(recognized.stdout, "image_ocr_fas_eng_chi_sim"), "image_ocr"
     raw = path.read_bytes()
     if b"\x00" in raw[:8192]:
         return None, "binary_content"
@@ -314,56 +320,51 @@ def main():
         if (msg.get("chat") or {}).get("username") != channel:
             manifest["downloads"].append({"message_id": message_id, "status": "channel_mismatch"})
             continue
-        doc = msg.get("document")
-        if not doc or not doc.get("file_id"):
-            manifest["downloads"].append({"message_id": message_id, "status": "not_a_document_or_missing_file_id"})
-            continue
-        original_name = Path(doc.get("file_name") or f"telegram-{message_id}.bin").name
-        safe_name = original_name.replace("/", "_").replace("\\", "_")
-        destination = INBOX / f"{message_id}-{safe_name}"
-        try:
-            actual_size = download_file(oidc_token, message_id, destination)
-            item = {"message_id": message_id, "name": destination.name,
-                    "bytes": destination.stat().st_size, "telegram_reported_bytes": actual_size,
-                    "sha256": sha256(destination), "status": "downloaded"}
-            manifest["downloads"].append(item)
-            if destination.suffix.lower() in {".zip", ".rar"}:
-                state = {"entries": 0, "expanded": 0, "files": manifest["files"], "message_id": message_id}
-                with destination.open("rb") as source:
-                    signature = source.read(8)
-                target_dir = OUT / f"message-{message_id}"
-                if signature.startswith(b"Rar!"):
-                    unpack_rar(destination, target_dir, 1, state)
-                    item["container_format"] = "RAR"
+        media = msg.get("media") or []
+        if not media and msg.get("document"):
+            media = [dict(msg["document"], type="document")]
+        if not media and msg.get("photos"):
+            media = [dict(msg["photos"][-1], type="photo", file_name="telegram-photo.jpg", mime_type="image/jpeg")]
+        text_value = "\\n\\n".join(x for x in [msg.get("text"), msg.get("caption")] if x)
+        if text_value.strip():
+            text_path = OUT / f"message-{message_id}" / "message-text.txt"
+            text_path.parent.mkdir(parents=True, exist_ok=True)
+            text_path.write_text(text_value, encoding="utf-8")
+            manifest["files"].append({"path": str(text_path.relative_to(ROOT.resolve())), "name": text_path.name, "bytes": text_path.stat().st_size, "sha256": sha256(text_path), "extension": ".txt", "source_message_id": message_id})
+        if not media:
+            manifest["downloads"].append({"message_id": message_id, "status": "text_only_or_no_supported_media"})
+        for media_index, entry in enumerate(media):
+            if not entry.get("file_id") or not entry.get("file_unique_id"):
+                manifest["downloads"].append({"message_id": message_id, "media_index": media_index, "status": "missing_file_identifier"})
+                continue
+            media_type = entry.get("type", "document")
+            mime = entry.get("mime_type") or ""
+            original_name = Path(entry.get("file_name") or f"telegram-{message_id}-{media_index}{mimetypes.guess_extension(mime) or '.bin'}").name
+            safe_name = original_name.replace("/", "_").replace("\\\\", "_")
+            destination = INBOX / f"{message_id}-{media_index}-{safe_name}"
+            try:
+                actual_size = download_file(oidc_token, message_id, destination, entry["file_unique_id"])
+                item = {"message_id": message_id, "media_index": media_index, "media_type": media_type, "name": destination.name, "bytes": destination.stat().st_size, "telegram_reported_bytes": actual_size, "sha256": sha256(destination), "status": "downloaded"}
+                manifest["downloads"].append(item)
+                if destination.suffix.lower() in {".zip", ".rar"}:
+                    state = {"entries": 0, "expanded": 0, "files": manifest["files"], "message_id": message_id}
+                    with destination.open("rb") as source:
+                        signature = source.read(8)
+                    target_dir = OUT / f"message-{message_id}"
+                    if signature.startswith(b"Rar!"):
+                        unpack_rar(destination, target_dir, 1, state); item["container_format"] = "RAR"
+                    else:
+                        unpack_zip(destination, target_dir, 1, state); item["container_format"] = "ZIP"
+                    item["extracted_entries"] = state["entries"]; item["expanded_bytes"] = state["expanded"]
                 else:
-                    unpack_zip(destination, target_dir, 1, state)
-                    item["container_format"] = "ZIP"
-                item["extracted_entries"] = state["entries"]
-                item["expanded_bytes"] = state["expanded"]
-            else:
-                target = OUT / f"message-{message_id}" / destination.name
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(destination, target)
-                manifest["files"].append({
-                    "path": str(target.relative_to(ROOT.resolve())), "name": target.name,
-                    "bytes": target.stat().st_size, "sha256": sha256(target),
-                    "extension": target.suffix.lower(), "source_message_id": message_id,
-                })
-        except Exception as exc:
-            # Preserve the downloaded original even when its extension lies or its archive
-            # container is unsupported/corrupt; it is needed for forensic format detection.
-            header = b""
-            if destination.exists():
-                with destination.open("rb") as source:
-                    header = source.read(64)
-            manifest["downloads"].append({
-                "message_id": message_id, "status": "downloaded_but_unpacked_failed",
-                "error": str(exc)[:240],
-                "preserved_original": str(destination.relative_to(ROOT)),
-                "bytes": destination.stat().st_size if destination.exists() else 0,
-                "header_hex": header.hex(),
-                "header_ascii": "".join(chr(b) if 32 <= b < 127 else "." for b in header),
-            })
+                    target = OUT / f"message-{message_id}" / destination.name
+                    target.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(destination, target)
+                    manifest["files"].append({"path": str(target.relative_to(ROOT.resolve())), "name": target.name, "bytes": target.stat().st_size, "sha256": sha256(target), "extension": target.suffix.lower(), "source_message_id": message_id, "media_type": media_type})
+            except Exception as exc:
+                header = b""
+                if destination.exists():
+                    with destination.open("rb") as source: header = source.read(64)
+                manifest["downloads"].append({"message_id": message_id, "media_index": media_index, "media_type": media_type, "status": "downloaded_but_unpacked_failed", "error": str(exc)[:240], "preserved_original": str(destination.relative_to(ROOT)) if destination.exists() else None, "bytes": destination.stat().st_size if destination.exists() else 0, "header_hex": header.hex(), "header_ascii": "".join(chr(b) if 32 <= b < 127 else "." for b in header)})
 
     for item in manifest["files"]:
         try:
