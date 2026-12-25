@@ -198,8 +198,59 @@ def split_text_pages(value, method):
     return [{"text": value[i:i + 180000], "method": method}
             for i in range(0, len(value), 180000)] or [{"text": "", "method": method}]
 
+def extract_av_text(path: Path):
+    """Extract sampled video-frame OCR and, when available, speech transcription."""
+    ext = path.suffix.lower()
+    video_ext = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}
+    audio_ext = {".mp3", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".flac"}
+    if ext not in video_ext | audio_ext:
+        return None
+    pages = []
+    with tempfile.TemporaryDirectory(prefix="av-extract-", dir=str(ROOT)) as tmp:
+        tmpdir = Path(tmp)
+        if ext in video_ext:
+            frames = tmpdir / "frame-%04d.jpg"
+            result = subprocess.run(
+                ["ffmpeg", "-nostdin", "-v", "error", "-i", str(path),
+                 "-vf", "fps=1/2,scale=1600:-1", "-frames:v", "80", str(frames)],
+                check=False, capture_output=True, text=True, timeout=900,
+            )
+            if result.returncode != 0:
+                raise ValueError("video_frame_extract_failed:" + result.stderr[-180:])
+            for frame in sorted(tmpdir.glob("frame-*.jpg")):
+                ocr = subprocess.run(
+                    ["tesseract", str(frame), "stdout", "-l", "fas+eng+chi_sim", "--psm", "11"],
+                    check=False, capture_output=True, text=True, timeout=180,
+                )
+                if ocr.returncode != 0:
+                    raise ValueError("video_frame_ocr_failed:" + ocr.stderr[-160:])
+                if ocr.stdout.strip():
+                    pages.append({"text": ocr.stdout[:180000], "method": "video_frame_ocr"})
+        audio = tmpdir / "audio.wav"
+        audio_result = subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-t", "3600",
+             "-vn", "-ac", "1", "-ar", "16000", "-f", "wav", str(audio)],
+            check=False, capture_output=True, text=True, timeout=1200,
+        )
+        if audio_result.returncode == 0 and audio.exists() and audio.stat().st_size > 44:
+            try:
+                from faster_whisper import WhisperModel
+                model = WhisperModel("tiny", device="cpu", compute_type="int8")
+                segments, _ = model.transcribe(str(audio), beam_size=3, vad_filter=True)
+                transcript = "\\n".join(f"[{s.start:.1f}-{s.end:.1f}] {s.text.strip()}" for s in segments)
+                if transcript.strip():
+                    pages.extend(split_text_pages(transcript[:900000], "whisper_tiny_transcript"))
+            except Exception as exc:
+                pages.append({"text": "Audio transcription unavailable: " + str(exc)[:300],
+                              "method": "transcription_error"})
+    return pages, "video_audio_visual" if ext in video_ext else "audio_transcription"
+
+
 def extract_index_pages(path: Path):
     ext = path.suffix.lower()
+    av = extract_av_text(path)
+    if av is not None:
+        return av
     if ext not in INDEXABLE:
         return None, "unsupported_binary"
     if ext == ".pdf":
