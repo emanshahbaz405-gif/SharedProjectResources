@@ -118,7 +118,7 @@ export default {
    if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
    const list=await env.UPDATES.list({prefix:"update:",limit:1000});
    const items=await Promise.all(list.keys.slice().reverse().map(async k=>JSON.parse(await env.UPDATES.get(k.name))));
-   return json({ok:true,count:items.length,updates:items.slice(0,100)});
+   const limit=Math.min(1000,Math.max(1,Number(url.searchParams.get("limit")||100)));return json({ok:true,count:Math.min(items.length,limit),updates:items.slice(0,limit)});
   }
   if(url.pathname==="/archive-file"&&request.method==="GET"){
    if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
