@@ -94,7 +94,11 @@ export default {
    if(!env.TELEGRAM_WEBHOOK_SECRET||request.headers.get("x-telegram-bot-api-secret-token")!==env.TELEGRAM_WEBHOOK_SECRET)return json({ok:false},401);
    let update;try{update=await request.json()}catch{return json({ok:false,error:"invalid_json"},400)}
    const msg=update.channel_post||update.edited_channel_post||null;
-   const record={update_id:update.update_id??null,received_at:new Date().toISOString(),kind:update.channel_post?"channel_post":update.edited_channel_post?"edited_channel_post":"other",message:msg?{message_id:msg.message_id??null,date:msg.date??null,chat:msg.chat?{id:msg.chat.id,title:msg.chat.title,username:msg.chat.username}:null,text:msg.text??null,caption:msg.caption??null,document:msg.document?{file_id:msg.document.file_id,file_unique_id:msg.document.file_unique_id,file_name:msg.document.file_name,mime_type:msg.document.mime_type,file_size:msg.document.file_size}:null,photos:Array.isArray(msg.photo)?msg.photo.map(p=>({file_id:p.file_id,file_unique_id:p.file_unique_id,file_size:p.file_size,width:p.width,height:p.height})):[]}:null};
+   const media=[];
+   const addMedia=(type,value,extra={})=>{if(value?.file_id)media.push({type,file_id:value.file_id,file_unique_id:value.file_unique_id||null,file_name:value.file_name||extra.file_name||null,mime_type:value.mime_type||extra.mime_type||null,file_size:value.file_size||null,width:value.width||null,height:value.height||null,duration:value.duration||null,...extra});};
+   if(Array.isArray(msg?.photo)&&msg.photo.length)addMedia("photo",msg.photo[msg.photo.length-1],{mime_type:"image/jpeg",file_name:"telegram-photo.jpg"});
+   for(const [type,key] of [["document","document"],["video","video"],["animation","animation"],["audio","audio"],["voice","voice"],["video_note","video_note"],["sticker","sticker"]])if(msg?.[key])addMedia(type,msg[key]);
+   const record={update_id:update.update_id??null,received_at:new Date().toISOString(),kind:update.channel_post?"channel_post":update.edited_channel_post?"edited_channel_post":"other",message:msg?{message_id:msg.message_id??null,date:msg.date??null,chat:msg.chat?{id:msg.chat.id,title:msg.chat.title,username:msg.chat.username}:null,text:msg.text??null,caption:msg.caption??null,document:msg.document?{file_id:msg.document.file_id,file_unique_id:msg.document.file_unique_id,file_name:msg.document.file_name,mime_type:msg.document.mime_type,file_size:msg.document.file_size}:null,photos:Array.isArray(msg.photo)?msg.photo.map(p=>({file_id:p.file_id,file_unique_id:p.file_unique_id,file_size:p.file_size,width:p.width,height:p.height})):[],media}:null};
    await env.UPDATES.put("update:"+String(update.update_id??Date.now()).padStart(16,"0"),JSON.stringify(record),{expirationTtl:2592000});
    const isPdf=!!(record.message?.document?.mime_type==="application/pdf"||String(record.message?.document?.file_name||"").toLowerCase().endsWith(".pdf"));
    if(isPdf&&ctx?.waitUntil)ctx.waitUntil((async()=>{
@@ -121,9 +125,13 @@ export default {
    if(!env.TELEGRAM_BOT_TOKEN)return json({ok:false,error:"telegram_bot_unavailable"},503);
    const mid=url.searchParams.get("message_id");if(!mid)return json({ok:false,error:"message_id_required"},400);
    const list=await env.UPDATES.list({prefix:"update:",limit:1000});let record=null;
-   for(const k of list.keys){const item=JSON.parse(await env.UPDATES.get(k.name));if(String(item.message?.message_id)===mid&&item.message?.chat?.username==="SiteResourcesilianalif"&&item.message?.document?.file_id){record=item;break}}
-   if(!record)return json({ok:false,error:"channel_document_not_found"},404);
-   const doc=record.message.document,max=20*1024*1024;
+   const wanted=url.searchParams.get("file_unique_id");
+   for(const k of list.keys){const item=JSON.parse(await env.UPDATES.get(k.name));if(String(item.message?.message_id)===mid&&item.message?.chat?.username==="SiteResourcesilianalif"&&(item.message?.media?.length||item.message?.document?.file_id)){record=item;break}}
+   if(!record)return json({ok:false,error:"channel_media_not_found"},404);
+   const media=record.message.media||[];
+   const doc=wanted?media.find(x=>x.file_unique_id===wanted):media.find(x=>x.type==="document")||record.message.document;
+   if(!doc?.file_id)return json({ok:false,error:"media_item_not_found"},404);
+   const max=20*1024*1024;
    if(Number(doc.file_size||0)>max)return json({ok:false,error:"telegram_hosted_bot_api_file_limit",byte_length:doc.file_size||null,max_bytes:max},413);
    const mr=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/getFile?file_id="+encodeURIComponent(doc.file_id)),mj=await mr.json();
    if(!mr.ok||!mj.ok||!mj.result?.file_path)return json({ok:false,error:"telegram_file_unavailable"},502);
@@ -138,7 +146,7 @@ export default {
    let body;try{body=JSON.parse(raw)}catch{return json({ok:false,error:"invalid_json"},400)}
    const mid=String(body.source_message_id||"");
    const list=await env.UPDATES.list({prefix:"update:",limit:1000});let trusted=false;
-   for(const k of list.keys){const item=JSON.parse(await env.UPDATES.get(k.name));if(String(item.message?.message_id)===mid&&item.message?.chat?.username==="SiteResourcesilianalif"&&item.message?.document?.file_id){trusted=true;break}}
+   for(const k of list.keys){const item=JSON.parse(await env.UPDATES.get(k.name));if(String(item.message?.message_id)===mid&&item.message?.chat?.username==="SiteResourcesilianalif"&&(item.message?.document?.file_id||item.message?.media?.length)){trusted=true;break}}
    if(!trusted||body.source_channel!=="SiteResourcesilianalif")return json({ok:false,error:"source_message_not_in_allowed_channel"},403);
    const response=await env.DOCUMENT_API.fetch(new Request("https://document-api.internal/internal/telegram/archive-index",{method:"POST",headers:{"authorization":"Bearer "+env.DOCUMENT_API_SECRET,"content-type":"application/json"},body:JSON.stringify(body)}));
    const responseText=await response.text();let result;try{result=JSON.parse(responseText)}catch{result={error:responseText.slice(0,400)}}
