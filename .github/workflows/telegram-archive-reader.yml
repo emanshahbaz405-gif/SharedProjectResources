@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/telegram-archive-reader.yml"
+      - "services/telegram-bridge/**"
   workflow_dispatch:
     inputs:
       message_ids:
