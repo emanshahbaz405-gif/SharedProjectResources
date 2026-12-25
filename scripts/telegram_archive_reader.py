@@ -207,13 +207,37 @@ def extract_index_pages(path: Path):
             raise ValueError("PDF page limit for indexing exceeded")
         pages = []
         total = 0
-        for page in reader.pages:
-            value = (page.extract_text() or "")[:200000]
-            total += len(value)
-            if total > MAX_INDEX_TEXT:
-                raise ValueError("PDF extracted text limit exceeded")
-            pages.append({"text": value, "method": "pdf_text"})
-        return pages, "pdf"
+        ocr_count = 0
+        with tempfile.TemporaryDirectory(prefix="pdf-ocr-", dir=str(ROOT)) as tmp:
+            tmpdir = Path(tmp)
+            for page_number, page in enumerate(reader.pages, start=1):
+                value = (page.extract_text() or "")[:200000]
+                method = "pdf_text"
+                if len(value.strip()) < 40:
+                    image_base = tmpdir / f"page-{page_number}"
+                    rendered = subprocess.run(
+                        ["pdftoppm", "-f", str(page_number), "-l", str(page_number),
+                         "-singlefile", "-scale-to", "2400", "-gray", "-png",
+                         str(path), str(image_base)],
+                        check=False, capture_output=True, text=True, timeout=90,
+                    )
+                    image_path = image_base.with_suffix(".png")
+                    if rendered.returncode != 0 or not image_path.exists():
+                        raise ValueError(f"PDF page {page_number} render failed: {rendered.stderr[-180:]}")
+                    recognized = subprocess.run(
+                        ["tesseract", str(image_path), "stdout", "-l", "chi_sim+eng", "--psm", "11"],
+                        check=False, capture_output=True, text=True, timeout=180,
+                    )
+                    if recognized.returncode != 0:
+                        raise ValueError(f"PDF page {page_number} OCR failed: {recognized.stderr[-180:]}")
+                    value = recognized.stdout[:200000]
+                    method = "pdf_ocr_chi_sim_eng"
+                    ocr_count += 1
+                total += len(value)
+                if total > MAX_INDEX_TEXT:
+                    raise ValueError("PDF extracted/OCR text limit exceeded")
+                pages.append({"text": value, "method": method})
+        return pages, "pdf_ocr" if ocr_count else "pdf"
     raw = path.read_bytes()
     if b"\x00" in raw[:8192]:
         return None, "binary_content"
