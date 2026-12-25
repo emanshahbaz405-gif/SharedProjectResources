@@ -65,7 +65,7 @@ jobs:
           name: telegram-resources-${{ github.run_id }}
           path: work/
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
 # archive-reader-preserve-original-v1
 # reindex-after-empty-document-recovery-v2
