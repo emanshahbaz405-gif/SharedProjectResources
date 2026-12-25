@@ -69,7 +69,7 @@ def unpack_zip(zip_path: Path, dest: Path, depth: int, state: dict):
             with zf.open(info) as src, target.open("wb") as dst:
                 shutil.copyfileobj(src, dst, 1024 * 1024)
             state["files"].append({
-                "path": str(target.relative_to(ROOT.resolve())), "name": target.name,
+                "path": str(target.resolve().relative_to(ROOT.resolve())), "name": target.name,
                 "bytes": target.stat().st_size, "sha256": sha256(target),
                 "extension": target.suffix.lower(), "source_archive": zip_path.name,
                 "source_message_id": state["message_id"],
@@ -150,7 +150,7 @@ def unpack_rar(rar_path: Path, dest: Path, depth: int, state: dict):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
             item = {
-                "path": str(target.relative_to(ROOT.resolve())), "name": target.name,
+                "path": str(target.resolve().relative_to(ROOT.resolve())), "name": target.name,
                 "bytes": target.stat().st_size, "sha256": sha256(target),
                 "extension": target.suffix.lower(), "source_archive": rar_path.name,
                 "source_message_id": state["message_id"],
@@ -304,7 +304,13 @@ def extract_index_pages(path: Path):
         recognized = subprocess.run(["tesseract", str(path), "stdout", "-l", "fas+eng+chi_sim", "--psm", "11"], check=False, capture_output=True, text=True, timeout=180)
         if recognized.returncode != 0:
             raise ValueError(f"image OCR failed: {recognized.stderr[-180:]}")
-        return split_text_pages(recognized.stdout, "image_ocr_fas_eng_chi_sim"), "image_ocr"
+        text = recognized.stdout.strip()
+        if not text:
+            text = (f"Image OCR completed but no readable text was detected. "
+                    f"Filename: {path.name}. Bytes: {path.stat().st_size}. "
+                    f"SHA-256: {sha256(path)}.")
+            return split_text_pages(text, "image_ocr_no_text"), "image_ocr_no_text"
+        return split_text_pages(text, "image_ocr_fas_eng_chi_sim"), "image_ocr"
     raw = path.read_bytes()
     if b"\x00" in raw[:8192]:
         return None, "binary_content"
@@ -355,6 +361,8 @@ def index_file(item, oidc_token, channel):
     item["document_id"] = doc.get("document_id")
     item["chunks"] = doc.get("chunks", 0)
     item["index_kind"] = kind
+    item["extracted_text_chars"] = sum(len(page.get("text", "")) for page in pages)
+    item["ocr_completed"] = kind.startswith("image_ocr")
 
 def main():
     oidc_token = github_oidc_token()
@@ -425,7 +433,7 @@ def main():
                 else:
                     target = OUT / f"message-{message_id}" / destination.name
                     target.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(destination, target)
-                    manifest["files"].append({"path": str(target.relative_to(ROOT.resolve())), "name": target.name, "bytes": target.stat().st_size, "sha256": sha256(target), "extension": target.suffix.lower(), "source_message_id": message_id, "media_type": media_type})
+                    manifest["files"].append({"path": str(target.resolve().relative_to(ROOT.resolve())), "name": target.name, "bytes": target.stat().st_size, "sha256": sha256(target), "extension": target.suffix.lower(), "source_message_id": message_id, "media_type": media_type})
             except Exception as exc:
                 header = b""
                 if destination.exists():
