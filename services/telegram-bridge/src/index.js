@@ -118,7 +118,26 @@ export default {
    if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
    const list=await env.UPDATES.list({prefix:"update:",limit:1000});
    const items=await Promise.all(list.keys.slice().reverse().map(async k=>JSON.parse(await env.UPDATES.get(k.name))));
-   const limit=Math.min(1000,Math.max(1,Number(url.searchParams.get("limit")||100)));return json({ok:true,count:Math.min(items.length,limit),updates:items.slice(0,limit)});
+   const pending=[];
+   for(const item of items){
+    const mid=String(item.message?.message_id||"");
+    if(!mid||item.message?.chat?.username!=="SiteResourcesilianalif")continue;
+    if(await env.UPDATES.get("archive-done:"+mid))continue;
+    pending.push(item);
+   }
+   const limit=Math.min(1000,Math.max(1,Number(url.searchParams.get("limit")||100)));
+   return json({ok:true,count:Math.min(pending.length,limit),updates:pending.slice(0,limit)});
+  }
+  if(url.pathname==="/archive-ack"&&request.method==="POST"){
+   if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
+   let body;try{body=await request.json()}catch{return json({ok:false,error:"invalid_json"},400)}
+   const mid=String(body.message_id||"");
+   if(!/^\d+$/.test(mid)||body.channel!=="SiteResourcesilianalif")return json({ok:false,error:"invalid_ack_metadata"},400);
+   const list=await env.UPDATES.list({prefix:"update:",limit:1000});let trusted=false;
+   for(const k of list.keys){const item=JSON.parse(await env.UPDATES.get(k.name));if(String(item.message?.message_id)===mid&&item.message?.chat?.username==="SiteResourcesilianalif"){trusted=true;break}}
+   if(!trusted)return json({ok:false,error:"source_message_not_in_allowed_channel"},403);
+   await env.UPDATES.put("archive-done:"+mid,JSON.stringify({message_id:mid,acknowledged_at:new Date().toISOString()}),{expirationTtl:7776000});
+   return json({ok:true,message_id:mid,acknowledged:true});
   }
   if(url.pathname==="/archive-file"&&request.method==="GET"){
    if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
