@@ -210,9 +210,19 @@ def extract_av_text(path: Path):
         tmpdir = Path(tmp)
         if ext in video_ext:
             frames = tmpdir / "frame-%04d.jpg"
+            probe = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                 "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
+                check=False, capture_output=True, text=True, timeout=60,
+            )
+            try:
+                duration = max(1.0, float(probe.stdout.strip()))
+            except Exception:
+                duration = 160.0
+            interval = max(2.0, duration / 80.0)
             result = subprocess.run(
                 ["ffmpeg", "-nostdin", "-v", "error", "-i", str(path),
-                 "-vf", "fps=1/2,scale=1600:-1", "-frames:v", "80", str(frames)],
+                 "-vf", f"fps=1/{interval:.3f},scale=1600:-1", "-frames:v", "80", str(frames)],
                 check=False, capture_output=True, text=True, timeout=900,
             )
             if result.returncode != 0:
