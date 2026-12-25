@@ -19,7 +19,7 @@ async function ingestArchiveEntry(body,env){
  const totalText=incoming.reduce((n,p)=>n+String(p.text||"").length,0);
  if(totalText>5*1024*1024)throw Error("archive_entry_text_too_large");
  const prior=await env.DB.prepare("SELECT d.document_id,d.status,(SELECT COUNT(*) FROM document_chunks c WHERE c.document_id=d.document_id) AS chunk_count FROM documents d WHERE d.source='telegram_archive' AND d.source_file_unique_id=? LIMIT 1").bind(uniqueId).first();
- const docId=prior?.document_id||uuid(),pages=incoming.map((p,i)=>({n:i+1,text:String(p.text||"").slice(0,200000),method:String(p.method||"archive_text").slice(0,40)})),parts=[];
+ const docId=prior?.document_id||uuid(),pages=incoming.map((p,i)=>({n:Math.max(1,Number(p.page_number)||i+1),text:String(p.text||"").slice(0,200000),method:String(p.method||"archive_text").slice(0,40)})),parts=[];
  for(const page of pages)for(const content of chunksOf(page.text))parts.push({page:page.n,content});
  if(parts.length>700)throw Error("archive_entry_chunk_limit_exceeded");
  const hasText=pages.some(p=>p.text.trim().length>0),status=hasText?"indexed":"ocr_pending",stmts=[];
