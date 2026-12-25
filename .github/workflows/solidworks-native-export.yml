@@ -14,7 +14,7 @@ permissions:
   actions: read
   contents: read
 concurrency:
-  group: solidworks-export-\${{ inputs.source_run_id }}-\${{ inputs.message_id }}
+  group: solidworks-export-${{ inputs.source_run_id }}-${{ inputs.message_id }}
   cancel-in-progress: false
 jobs:
   export-and-measure:
@@ -29,18 +29,18 @@ jobs:
       - name: Download original archive artifact
         uses: actions/download-artifact@v4
         with:
-          name: telegram-resources-\${{ inputs.source_run_id }}
+          name: telegram-resources-${{ inputs.source_run_id }}
           path: source-artifact
-          repository: \${{ github.repository }}
-          run-id: \${{ inputs.source_run_id }}
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Prepare source CAD files
         shell: pwsh
         run: |
-          $source = Join-Path $PWD "source-artifact/extracted/message-\${{ inputs.message_id }}"
+          $source = Join-Path $PWD "source-artifact/extracted/message-${{ inputs.message_id }}"
           if (-not (Test-Path -LiteralPath $source)) { throw "Message folder not found: $source" }
           New-Item -ItemType Directory -Force -Path "work/extracted" | Out-Null
-          Copy-Item -LiteralPath $source -Destination "work/extracted/message-\${{ inputs.message_id }}" -Recurse
+          Copy-Item -LiteralPath $source -Destination "work/extracted/message-${{ inputs.message_id }}" -Recurse
       - name: Export SolidWorks parts and assemblies to STEP
         shell: pwsh
         run: |
@@ -56,7 +56,7 @@ jobs:
       - name: Upload conversion and geometry reports
         uses: actions/upload-artifact@v4
         with:
-          name: solidworks-geometry-\${{ github.run_id }}
+          name: solidworks-geometry-${{ github.run_id }}
           path: |
             work/cad-geometry-report.json
             work/extracted/step_exports
