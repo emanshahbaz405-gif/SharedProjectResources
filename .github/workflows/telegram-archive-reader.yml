@@ -10,7 +10,7 @@ on:
       message_ids:
         description: "Comma-separated Telegram channel message IDs"
         required: true
-        default: "24,25,28,29,30,31,32,33,34"
+        default: "36"
       channel:
         description: "Telegram channel username"
         required: true
@@ -46,7 +46,7 @@ jobs:
         env:
           BRIDGE_URL: "https://tesltec-telegram-bridge.ilia-ghasemipor.workers.dev"
           TELEGRAM_CHANNEL: ${{ inputs.channel || 'SiteResourcesilianalif' }}
-          MESSAGE_IDS: ${{ inputs.message_ids || '24,25,28,29,30,31,32,33,34' }}
+          MESSAGE_IDS: ${{ inputs.message_ids || '36' }}
         run: python scripts/telegram_archive_reader.py
 
       - name: Upload one-day processing artifact
