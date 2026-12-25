@@ -22,6 +22,8 @@ MAX_TOTAL = 1500 * 1024 * 1024
 MAX_ENTRIES = 5000
 MAX_DEPTH = 3
 MAX_INDEX_TEXT = 1_000_000
+PDF_SEGMENT_TEXT = 500_000
+PDF_SEGMENT_PAGES = 80
 INDEXABLE = {".pdf", ".txt", ".md", ".csv", ".json", ".xml", ".yaml", ".yml", ".html", ".htm", ".ini", ".cfg", ".log", ".step", ".stp", ".igs", ".iges", ".dxf", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp"}
 SESSION = requests.Session()
 
@@ -268,7 +270,6 @@ def extract_index_pages(path: Path):
         if len(reader.pages) > 100:
             raise ValueError("PDF page limit for indexing exceeded")
         pages = []
-        total = 0
         ocr_count = 0
         with tempfile.TemporaryDirectory(prefix="pdf-ocr-", dir=str(ROOT)) as tmp:
             tmpdir = Path(tmp)
@@ -295,10 +296,7 @@ def extract_index_pages(path: Path):
                     value = recognized.stdout[:200000]
                     method = "pdf_ocr_fas_eng_chi_sim"
                     ocr_count += 1
-                total += len(value)
-                if total > MAX_INDEX_TEXT:
-                    raise ValueError("PDF extracted/OCR text limit exceeded")
-                pages.append({"text": value, "method": method})
+                pages.append({"text": value, "method": method, "page_number": page_number})
         return pages, "pdf_ocr" if ocr_count else "pdf"
     if ext in {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp"}:
         recognized = subprocess.run(["tesseract", str(path), "stdout", "-l", "fas+eng+chi_sim", "--psm", "11"], check=False, capture_output=True, text=True, timeout=180)
@@ -334,43 +332,76 @@ def index_file(item, oidc_token, channel):
     pages, kind = extract_index_pages(path)
     if pages is None:
         summary = f"Binary resource metadata only. Filename: {item['name']}. Extension: {item['extension']}. Bytes: {item['bytes']}. SHA-256: {item['sha256']}. Original binary remains in the Telegram resource channel; geometry is not extracted."
-        pages = [{"text": summary, "method": "binary_metadata"}]
+        pages = [{"text": summary, "method": "binary_metadata", "page_number": 1}]
         kind = "binary_metadata"
     relative = item["path"]
     unique = hashlib.sha256((str(item["source_message_id"]) + ":" + relative + ":" + item["sha256"]).encode()).hexdigest()
-    payload = {
-        "filename": item["name"],
-        "mime_type": mimetypes.guess_type(item["name"])[0] or "application/octet-stream",
-        "byte_size": item["bytes"],
-        "sha256": item["sha256"],
-        "source_channel": channel,
-        "source_message_id": str(item["source_message_id"]),
-        "source_file_unique_id": "archive:" + unique,
-        "pages": pages,
-    }
-    response = SESSION.post(f"{BRIDGE_URL}/archive-index",
+    segments = [pages]
+    if path.suffix.lower() == ".pdf":
+        segments, current, chars = [], [], 0
+        for page in pages:
+            page_chars = len(page.get("text", ""))
+            if current and (len(current) >= PDF_SEGMENT_PAGES or chars + page_chars > PDF_SEGMENT_TEXT):
+                segments.append(current); current, chars = [], 0
+            current.append(page); chars += page_chars
+        if current:
+            segments.append(current)
+    indexed_docs = []
+    for segment in segments:
+        first_page = int(segment[0].get("page_number", 1))
+        last_page = int(segment[-1].get("page_number", first_page))
+        segment_name = item["name"]
+        segment_unique = "archive:" + unique
+        if path.suffix.lower() == ".pdf":
+            segment_name = f"{item['name']} [pages {first_page}-{last_page}]"
+            segment_unique += f":pages:{first_page}-{last_page}"
+        payload = {
+            "filename": segment_name,
+            "mime_type": mimetypes.guess_type(item["name"])[0] or "application/octet-stream",
+            "byte_size": item["bytes"],
+            "sha256": item["sha256"],
+            "source_channel": channel,
+            "source_message_id": str(item["source_message_id"]),
+            "source_file_unique_id": segment_unique,
+            "pages": segment,
+        }
+        response = SESSION.post(f"{BRIDGE_URL}/archive-index",
+                                headers={"Authorization": f"Bearer {oidc_token}"},
+                                json=payload, timeout=(30, 180))
+        if not response.ok:
+            raise RuntimeError(f"archive_index_http_{response.status_code}:{response.text[:180]}")
+        result = response.json()
+        if not result.get("ok"):
+            raise RuntimeError("archive_index_rejected:" + str(result.get("error", "unknown"))[:180])
+        indexed_docs.append(result.get("document", {}))
+    item["index_status"] = "indexed" if any(not d.get("duplicate") for d in indexed_docs) else "already_indexed"
+    item["document_ids"] = [d.get("document_id") for d in indexed_docs if d.get("document_id")]
+    item["document_id"] = item["document_ids"][0] if item["document_ids"] else None
+    item["chunks"] = sum(int(d.get("chunks", 0)) for d in indexed_docs)
+    item["index_kind"] = kind
+    item["pdf_segments"] = len(segments) if path.suffix.lower() == ".pdf" else None
+    item["extracted_text_chars"] = sum(len(page.get("text", "")) for page in pages)
+    item["ocr_completed"] = kind.startswith("image_ocr") or (path.suffix.lower() == ".pdf" and kind == "pdf_ocr")
+
+def acknowledge_message(oidc_token, message_id, channel):
+    response = SESSION.post(f"{BRIDGE_URL}/archive-ack",
                             headers={"Authorization": f"Bearer {oidc_token}"},
-                            json=payload, timeout=(30, 180))
+                            json={"message_id": str(message_id), "channel": channel},
+                            timeout=(30, 60))
     if not response.ok:
-        raise RuntimeError(f"archive_index_http_{response.status_code}:{response.text[:180]}")
+        raise RuntimeError(f"archive_ack_http_{response.status_code}:{response.text[:180]}")
     result = response.json()
     if not result.get("ok"):
-        raise RuntimeError("archive_index_rejected:" + str(result.get("error", "unknown"))[:180])
-    doc = result.get("document", {})
-    item["index_status"] = "indexed" if not doc.get("duplicate") else "already_indexed"
-    item["document_id"] = doc.get("document_id")
-    item["chunks"] = doc.get("chunks", 0)
-    item["index_kind"] = kind
-    item["extracted_text_chars"] = sum(len(page.get("text", "")) for page in pages)
-    item["ocr_completed"] = kind.startswith("image_ocr")
+        raise RuntimeError("archive_ack_rejected:" + str(result.get("error", "unknown"))[:180])
+
 
 def main():
     oidc_token = github_oidc_token()
     channel = os.environ.get("TELEGRAM_CHANNEL", "SiteResourcesilianalif").lstrip("@")
-    ids_value = os.environ.get("MESSAGE_IDS", "latest").strip()
-    latest_mode = ids_value.lower() == "latest"
-    ids = [] if latest_mode else [int(x.strip()) for x in ids_value.split(",") if x.strip()]
-    if not latest_mode and not ids:
+    ids_value = os.environ.get("MESSAGE_IDS", "pending").strip()
+    pending_mode = ids_value.lower() in {"pending", "latest"}
+    ids = [] if pending_mode else [int(x.strip()) for x in ids_value.split(",") if x.strip()]
+    if not pending_mode and not ids:
         raise SystemExit("MESSAGE_IDS is empty")
 
     INBOX.mkdir(parents=True, exist_ok=True)
@@ -380,19 +411,22 @@ def main():
     if not r.ok:
         raise SystemExit(f"bridge_updates_http_{r.status_code}")
     updates = r.json().get("updates", [])
-    if latest_mode:
+    if pending_mode:
         candidates = [x.get("message", {}) for x in updates if (x.get("message", {}).get("chat") or {}).get("username") == channel and (x.get("message", {}).get("media") or x.get("message", {}).get("document") or x.get("message", {}).get("photos") or x.get("message", {}).get("text") or x.get("message", {}).get("caption"))]
-        ids = [int(m["message_id"]) for m in candidates[:10] if m.get("message_id") is not None]
+        ids = sorted({int(m["message_id"]) for m in candidates if m.get("message_id") is not None})
     by_id = {str(x.get("message", {}).get("message_id")): x.get("message", {}) for x in updates}
     manifest = {"channel": channel, "message_ids": ids, "downloads": [], "files": []}
+    failed_messages = set()
 
     for message_id in ids:
         msg = by_id.get(str(message_id))
         if not msg:
             manifest["downloads"].append({"message_id": message_id, "status": "not_found_in_bridge_updates"})
+            failed_messages.add(message_id)
             continue
         if (msg.get("chat") or {}).get("username") != channel:
             manifest["downloads"].append({"message_id": message_id, "status": "channel_mismatch"})
+            failed_messages.add(message_id)
             continue
         media = msg.get("media") or []
         if not media and msg.get("document"):
@@ -435,6 +469,7 @@ def main():
                     target.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(destination, target)
                     manifest["files"].append({"path": str(target.resolve().relative_to(ROOT.resolve())), "name": target.name, "bytes": target.stat().st_size, "sha256": sha256(target), "extension": target.suffix.lower(), "source_message_id": message_id, "media_type": media_type})
             except Exception as exc:
+                failed_messages.add(message_id)
                 header = b""
                 if destination.exists():
                     with destination.open("rb") as source: header = source.read(64)
@@ -446,6 +481,15 @@ def main():
         except Exception as exc:
             item["index_status"] = "failed"
             item["index_error"] = str(exc)[:240]
+            failed_messages.add(int(item["source_message_id"]))
+
+    for message_id in ids:
+        if message_id not in failed_messages:
+            try:
+                acknowledge_message(oidc_token, message_id, channel)
+            except Exception as exc:
+                failed_messages.add(message_id)
+                manifest["downloads"].append({"message_id": message_id, "status": "ack_failed", "error": str(exc)[:240]})
 
     (ROOT / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({
