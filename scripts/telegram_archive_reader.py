@@ -296,7 +296,7 @@ def extract_index_pages(path: Path):
                     value = recognized.stdout[:200000]
                     method = "pdf_ocr_fas_eng_chi_sim"
                     ocr_count += 1
-                pages.append({"text": f"[Original PDF page {page_number}]\\n{value}", "method": method, "page_number": page_number})
+                pages.append({"text": f"[Original PDF page {page_number}]\n{value}", "method": method, "page_number": page_number})
         return pages, "pdf_ocr" if ocr_count else "pdf"
     if ext in {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp"}:
         recognized = subprocess.run(["tesseract", str(path), "stdout", "-l", "fas+eng+chi_sim", "--psm", "11"], check=False, capture_output=True, text=True, timeout=180)
