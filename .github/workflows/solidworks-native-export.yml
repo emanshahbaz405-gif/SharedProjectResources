@@ -1,0 +1,64 @@
+name: SolidWorks native CAD export
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Successful Telegram archive-reader run ID"
+        required: true
+        default: "51823702058"
+      message_id:
+        description: "Telegram message ID inside the archive"
+        required: true
+        default: "34"
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: solidworks-export-\${{ inputs.source_run_id }}-\${{ inputs.message_id }}
+  cancel-in-progress: false
+jobs:
+  export-and-measure:
+    # Requires a Windows x64 self-hosted runner with licensed SolidWorks installed.
+    runs-on: [self-hosted, windows, x64, solidworks]
+    timeout-minutes: 90
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Download original archive artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: telegram-resources-\${{ inputs.source_run_id }}
+          path: source-artifact
+          repository: \${{ github.repository }}
+          run-id: \${{ inputs.source_run_id }}
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+      - name: Prepare source CAD files
+        shell: pwsh
+        run: |
+          $source = Join-Path $PWD "source-artifact/extracted/message-\${{ inputs.message_id }}"
+          if (-not (Test-Path -LiteralPath $source)) { throw "Message folder not found: $source" }
+          New-Item -ItemType Directory -Force -Path "work/extracted" | Out-Null
+          Copy-Item -LiteralPath $source -Destination "work/extracted/message-\${{ inputs.message_id }}" -Recurse
+      - name: Export SolidWorks parts and assemblies to STEP
+        shell: pwsh
+        run: |
+          ./scripts/solidworks_batch_export.ps1 -InputRoot "$PWD/work/extracted" -OutputRoot "$PWD/work/extracted/step_exports"
+      - name: Install OCCT geometry engine
+        shell: pwsh
+        run: |
+          py -3.12 -m pip install --upgrade pip
+          py -3.12 -m pip install --disable-pip-version-check "cadquery-ocp-novtk==8.0.1.1.0"
+      - name: Measure exported neutral geometry
+        shell: pwsh
+        run: py -3.12 scripts/cad_geometry_inventory.py
+      - name: Upload conversion and geometry reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: solidworks-geometry-\${{ github.run_id }}
+          path: |
+            work/cad-geometry-report.json
+            work/extracted/step_exports
+          if-no-files-found: error
+          retention-days: 7
