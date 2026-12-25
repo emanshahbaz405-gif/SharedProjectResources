@@ -68,7 +68,13 @@ def inspect_neutral(path: Path, ext: str) -> dict:
 
         bounds = Bnd_Box()
         call_static(BRepBndLib, ("Add_s", "Add"), shape, bounds)
-        xmin, ymin, zmin, xmax, ymax, zmax = bounds.Get()
+        # Bnd_Box.Get() is exposed by some OCP builds with an unbound
+        # Bnd_Box::Limits return type and raises a pybind conversion TypeError.
+        # CornerMin/CornerMax expose gp_Pnt values consistently.
+        minimum = bounds.CornerMin()
+        maximum = bounds.CornerMax()
+        xmin, ymin, zmin = minimum.X(), minimum.Y(), minimum.Z()
+        xmax, ymax, zmax = maximum.X(), maximum.Y(), maximum.Z()
         volume_props = GProp_GProps()
         call_static(BRepGProp, ("VolumeProperties_s", "VolumeProperties"), shape, volume_props)
         surface_props = GProp_GProps()
@@ -157,6 +163,10 @@ def main() -> int:
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     REPORT.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({k: summary[k] for k in ("engine", "files_scanned", "counts_by_extension", "counts_by_geometry_status")}, ensure_ascii=False))
+    # Do not let a green workflow conceal failed STEP/IGES geometry inspection.
+    geometry_failures = summary["counts_by_geometry_status"].get("failed", 0)
+    if not occt_available or geometry_failures:
+        return 1
     return 0
 
 
