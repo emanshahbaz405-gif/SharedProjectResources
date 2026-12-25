@@ -5,6 +5,8 @@ import json
 import mimetypes
 import os
 import shutil
+import subprocess
+import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
@@ -74,6 +76,88 @@ def unpack_zip(zip_path: Path, dest: Path, depth: int, state: dict):
                 "extension": target.suffix.lower(), "source_archive": zip_path.name,
                 "source_message_id": state["message_id"],
             })
+            if target.suffix.lower() == ".zip":
+                unpack_zip(target, target.with_suffix(""), depth + 1, state)
+
+def unpack_rar(rar_path: Path, dest: Path, depth: int, state: dict):
+    """Safely extract RAR4/5 using 7-Zip after validating its directory listing."""
+    if depth > MAX_DEPTH:
+        raise ValueError("nested RAR depth limit exceeded")
+    listing = subprocess.run(
+        ["7z", "l", "-slt", str(rar_path)],
+        check=False, capture_output=True, text=True, timeout=120,
+    )
+    if listing.returncode != 0:
+        raise ValueError("rar_listing_failed:" + listing.stderr[-240:])
+    entries = []
+    current = {}
+    in_entries = False
+    for line in listing.stdout.splitlines():
+        if line.strip() == "----------":
+            in_entries = True
+            current = {}
+            continue
+        if not in_entries:
+            continue
+        if not line.strip():
+            if current.get("Path") and current["Path"] != str(rar_path):
+                entries.append(current)
+            current = {}
+            continue
+        if " = " in line:
+            key, value = line.split(" = ", 1)
+            current[key] = value
+    if current.get("Path") and current["Path"] != str(rar_path):
+        entries.append(current)
+
+    files = []
+    for entry in entries:
+        name = entry.get("Path", "")
+        attrs = entry.get("Attributes", "")
+        if "D" in attrs:
+            continue
+        safe_target(dest, name)
+        size = int(entry.get("Size", "0") or 0)
+        packed = int(entry.get("Packed Size", "0") or 0)
+        if size > MAX_ENTRY:
+            raise ValueError("rar_entry_too_large:" + name)
+        state["entries"] += 1
+        state["expanded"] += size
+        if state["entries"] > MAX_ENTRIES:
+            raise ValueError("archive entry-count limit exceeded")
+        if state["expanded"] > MAX_TOTAL:
+            raise ValueError("total expanded-size limit exceeded")
+        if packed == 0 and size > 0:
+            raise ValueError("invalid zero-sized RAR compressed entry")
+        if packed and size / packed > 1000:
+            raise ValueError("suspicious RAR compression ratio:" + name)
+        files.append(name)
+    if not files:
+        raise ValueError("rar_archive_has_no_files")
+
+    dest.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="rar-stage-", dir=str(ROOT)) as tmp:
+        staged = Path(tmp)
+        extracted = subprocess.run(
+            ["7z", "x", "-y", f"-o{staged}", str(rar_path)],
+            check=False, capture_output=True, text=True, timeout=600,
+        )
+        if extracted.returncode != 0:
+            raise ValueError("rar_extract_failed:" + extracted.stderr[-240:])
+        for name in files:
+            source = safe_target(staged, name)
+            if not source.is_file() or source.is_symlink():
+                continue
+            target = safe_target(dest, name)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+            item = {
+                "path": str(target.relative_to(ROOT.resolve())), "name": target.name,
+                "bytes": target.stat().st_size, "sha256": sha256(target),
+                "extension": target.suffix.lower(), "source_archive": rar_path.name,
+                "source_message_id": state["message_id"],
+            }
+            state["files"].append(item)
             if target.suffix.lower() == ".zip":
                 unpack_zip(target, target.with_suffix(""), depth + 1, state)
 
@@ -219,9 +303,17 @@ def main():
                     "bytes": destination.stat().st_size, "telegram_reported_bytes": actual_size,
                     "sha256": sha256(destination), "status": "downloaded"}
             manifest["downloads"].append(item)
-            if destination.suffix.lower() == ".zip":
+            if destination.suffix.lower() in {".zip", ".rar"}:
                 state = {"entries": 0, "expanded": 0, "files": manifest["files"], "message_id": message_id}
-                unpack_zip(destination, OUT / f"message-{message_id}", 1, state)
+                with destination.open("rb") as source:
+                    signature = source.read(8)
+                target_dir = OUT / f"message-{message_id}"
+                if signature.startswith(b"Rar!"):
+                    unpack_rar(destination, target_dir, 1, state)
+                    item["container_format"] = "RAR"
+                else:
+                    unpack_zip(destination, target_dir, 1, state)
+                    item["container_format"] = "ZIP"
                 item["extracted_entries"] = state["entries"]
                 item["expanded_bytes"] = state["expanded"]
             else:
