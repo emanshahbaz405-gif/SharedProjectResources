@@ -37,7 +37,7 @@ jobs:
       - name: Install RAR extraction support
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full
+          sudo apt-get install -y p7zip-full poppler-utils tesseract-ocr tesseract-ocr-chi-sim tesseract-ocr-eng
 
       - name: Set up Python
         uses: actions/setup-python@v5
