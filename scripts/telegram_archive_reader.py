@@ -438,7 +438,7 @@ def main():
             text_path = OUT / f"message-{message_id}" / "message-text.txt"
             text_path.parent.mkdir(parents=True, exist_ok=True)
             text_path.write_text(text_value, encoding="utf-8")
-            manifest["files"].append({"path": str(text_path.relative_to(ROOT.resolve())), "name": text_path.name, "bytes": text_path.stat().st_size, "sha256": sha256(text_path), "extension": ".txt", "source_message_id": message_id})
+            manifest["files"].append({"path": str(text_path.resolve().relative_to(ROOT.resolve())), "name": text_path.name, "bytes": text_path.stat().st_size, "sha256": sha256(text_path), "extension": ".txt", "source_message_id": message_id})
         if not media:
             manifest["downloads"].append({"message_id": message_id, "status": "text_only_or_no_supported_media"})
         for media_index, entry in enumerate(media):
