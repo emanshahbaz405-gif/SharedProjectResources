@@ -129,7 +129,7 @@ export default {
    for(const k of list.keys){const item=JSON.parse(await env.UPDATES.get(k.name));if(String(item.message?.message_id)===mid&&item.message?.chat?.username==="SiteResourcesilianalif"&&(item.message?.media?.length||item.message?.document?.file_id)){record=item;break}}
    if(!record)return json({ok:false,error:"channel_media_not_found"},404);
    const media=record.message.media||[];
-   const doc=wanted?media.find(x=>x.file_unique_id===wanted):media.find(x=>x.type==="document")||record.message.document;
+   const doc=wanted?(media.find(x=>x.file_unique_id===wanted)||([record.message.document,...(record.message.photos||[])].filter(Boolean).find(x=>x.file_unique_id===wanted))):(media.find(x=>x.type==="document")||record.message.document||record.message.photos?.at(-1));
    if(!doc?.file_id)return json({ok:false,error:"media_item_not_found"},404);
    const max=20*1024*1024;
    if(Number(doc.file_size||0)>max)return json({ok:false,error:"telegram_hosted_bot_api_file_limit",byte_length:doc.file_size||null,max_bytes:max},413);
