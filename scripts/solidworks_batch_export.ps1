@@ -37,7 +37,7 @@ try {
             $docType = if ($file.Extension.ToLowerInvariant() -eq ".sldasm") { 2 } else { 1 }
             $model = $sw.OpenDoc6($file.FullName, $docType, 1, "", [ref]$openErrors, [ref]$openWarnings)
             if ($null -eq $model -or $openErrors -ne 0) { throw "OpenDoc6 failed; errors=$openErrors warnings=$openWarnings" }
-            $saved = $model.Extension.SaveAs($target, 0, 0, $null, [ref]$saveErrors, [ref]$saveWarnings)
+            $saved = $model.Extension.SaveAs($target, 0, 1, $null, [ref]$saveErrors, [ref]$saveWarnings)
             if (-not $saved -or $saveErrors -ne 0 -or -not (Test-Path -LiteralPath $target)) {
                 throw "STEP export failed; errors=$saveErrors warnings=$saveWarnings"
             }
