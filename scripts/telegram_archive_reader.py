@@ -202,7 +202,7 @@ def extract_av_text(path: Path):
     """Extract sampled video-frame OCR and, when available, speech transcription."""
     ext = path.suffix.lower()
     video_ext = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}
-    audio_ext = {".mp3", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".flac"}
+    audio_ext = {".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".wav", ".flac"}
     if ext not in video_ext | audio_ext:
         return None
     pages = []
@@ -355,7 +355,7 @@ def main():
 
     INBOX.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
-    r = SESSION.get(f"{BRIDGE_URL}/archive-updates", params={"limit": 100},
+    r = SESSION.get(f"{BRIDGE_URL}/archive-updates", params={"limit": 1000},
                     headers={"Authorization": f"Bearer {oidc_token}"}, timeout=60)
     if not r.ok:
         raise SystemExit(f"bridge_updates_http_{r.status_code}")
