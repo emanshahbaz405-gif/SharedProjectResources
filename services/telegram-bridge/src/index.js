@@ -126,7 +126,7 @@ export default {
    const mid=url.searchParams.get("message_id");if(!mid)return json({ok:false,error:"message_id_required"},400);
    const list=await env.UPDATES.list({prefix:"update:",limit:1000});let record=null;
    const wanted=url.searchParams.get("file_unique_id");
-   for(const k of list.keys){const item=JSON.parse(await env.UPDATES.get(k.name));if(String(item.message?.message_id)===mid&&item.message?.chat?.username==="SiteResourcesilianalif"&&(item.message?.media?.length||item.message?.document?.file_id)){record=item;break}}
+   for(const k of list.keys){const item=JSON.parse(await env.UPDATES.get(k.name));if(String(item.message?.message_id)===mid&&item.message?.chat?.username==="SiteResourcesilianalif"&&(item.message?.media?.length||item.message?.photos?.length||item.message?.document?.file_id)){record=item;break}}
    if(!record)return json({ok:false,error:"channel_media_not_found"},404);
    const media=record.message.media||[];
    const doc=wanted?(media.find(x=>x.file_unique_id===wanted)||([record.message.document,...(record.message.photos||[])].filter(Boolean).find(x=>x.file_unique_id===wanted))):(media.find(x=>x.type==="document")||record.message.document||record.message.photos?.at(-1));
@@ -146,7 +146,7 @@ export default {
    let body;try{body=JSON.parse(raw)}catch{return json({ok:false,error:"invalid_json"},400)}
    const mid=String(body.source_message_id||"");
    const list=await env.UPDATES.list({prefix:"update:",limit:1000});let trusted=false;
-   for(const k of list.keys){const item=JSON.parse(await env.UPDATES.get(k.name));if(String(item.message?.message_id)===mid&&item.message?.chat?.username==="SiteResourcesilianalif"&&(item.message?.document?.file_id||item.message?.media?.length)){trusted=true;break}}
+   for(const k of list.keys){const item=JSON.parse(await env.UPDATES.get(k.name));if(String(item.message?.message_id)===mid&&item.message?.chat?.username==="SiteResourcesilianalif"&&(item.message?.document?.file_id||item.message?.media?.length||item.message?.photos?.length)){trusted=true;break}}
    if(!trusted||body.source_channel!=="SiteResourcesilianalif")return json({ok:false,error:"source_message_not_in_allowed_channel"},403);
    const response=await env.DOCUMENT_API.fetch(new Request("https://document-api.internal/internal/telegram/archive-index",{method:"POST",headers:{"authorization":"Bearer "+env.DOCUMENT_API_SECRET,"content-type":"application/json"},body:JSON.stringify(body)}));
    const responseText=await response.text();let result;try{result=JSON.parse(responseText)}catch{result={error:responseText.slice(0,400)}}
