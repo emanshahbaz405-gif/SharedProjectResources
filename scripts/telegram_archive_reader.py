@@ -234,8 +234,20 @@ def main():
                     "extension": target.suffix.lower(), "source_message_id": message_id,
                 })
         except Exception as exc:
-            destination.unlink(missing_ok=True)
-            manifest["downloads"].append({"message_id": message_id, "status": "failed", "error": str(exc)[:240]})
+            # Preserve the downloaded original even when its extension lies or its archive
+            # container is unsupported/corrupt; it is needed for forensic format detection.
+            header = b""
+            if destination.exists():
+                with destination.open("rb") as source:
+                    header = source.read(64)
+            manifest["downloads"].append({
+                "message_id": message_id, "status": "downloaded_but_unpacked_failed",
+                "error": str(exc)[:240],
+                "preserved_original": str(destination.relative_to(ROOT)),
+                "bytes": destination.stat().st_size if destination.exists() else 0,
+                "header_hex": header.hex(),
+                "header_ascii": "".join(chr(b) if 32 <= b < 127 else "." for b in header),
+            })
 
     for item in manifest["files"]:
         try:
