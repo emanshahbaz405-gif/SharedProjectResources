@@ -267,8 +267,6 @@ def extract_index_pages(path: Path):
         return None, "unsupported_binary"
     if ext == ".pdf":
         reader = PdfReader(str(path), strict=False)
-        if len(reader.pages) > 100:
-            raise ValueError("PDF page limit for indexing exceeded")
         pages = []
         ocr_count = 0
         with tempfile.TemporaryDirectory(prefix="pdf-ocr-", dir=str(ROOT)) as tmp:
