@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/telegram-archive-reader.yml"
       - "services/telegram-bridge/**"
+      - "scripts/telegram_archive_reader.py"
   workflow_dispatch:
     inputs:
       message_ids:
