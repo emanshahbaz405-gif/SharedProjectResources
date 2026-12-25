@@ -37,7 +37,7 @@ jobs:
       - name: Install RAR extraction support
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full poppler-utils tesseract-ocr tesseract-ocr-chi-sim tesseract-ocr-eng
+          sudo apt-get install -y p7zip-full poppler-utils ffmpeg tesseract-ocr tesseract-ocr-fas tesseract-ocr-chi-sim tesseract-ocr-eng
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -47,7 +47,7 @@ jobs:
       - name: Install archive and OCCT geometry tools
         run: |
           python -m pip install --upgrade pip
-          python -m pip install --disable-pip-version-check "requests==2.32.5" "pypdf>=5.0,<6" "cadquery-ocp-novtk==8.0.1.1.0"
+          python -m pip install --disable-pip-version-check "requests==2.32.5" "pypdf>=5.0,<6" "cadquery-ocp-novtk==8.0.1.1.0" "faster-whisper==1.1.1"
 
       - name: Download channel files and safely extract ZIP archives
         env:
@@ -59,7 +59,7 @@ jobs:
       - name: Inspect extracted CAD geometry with OCCT
         run: python scripts/cad_geometry_inventory.py
 
-      - name: Upload one-day processing artifact
+      - name: Upload seven-day processing artifact
         uses: actions/upload-artifact@v4
         with:
           name: telegram-resources-${{ github.run_id }}
