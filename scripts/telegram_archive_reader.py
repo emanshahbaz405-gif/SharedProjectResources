@@ -349,8 +349,10 @@ def index_file(item, oidc_token, channel):
 def main():
     oidc_token = github_oidc_token()
     channel = os.environ.get("TELEGRAM_CHANNEL", "SiteResourcesilianalif").lstrip("@")
-    ids = [int(x.strip()) for x in os.environ["MESSAGE_IDS"].split(",") if x.strip()]
-    if not ids:
+    ids_value = os.environ.get("MESSAGE_IDS", "latest").strip()
+    latest_mode = ids_value.lower() == "latest"
+    ids = [] if latest_mode else [int(x.strip()) for x in ids_value.split(",") if x.strip()]
+    if not latest_mode and not ids:
         raise SystemExit("MESSAGE_IDS is empty")
 
     INBOX.mkdir(parents=True, exist_ok=True)
@@ -360,6 +362,9 @@ def main():
     if not r.ok:
         raise SystemExit(f"bridge_updates_http_{r.status_code}")
     updates = r.json().get("updates", [])
+    if latest_mode:
+        candidates = [x.get("message", {}) for x in updates if (x.get("message", {}).get("chat") or {}).get("username") == channel and (x.get("message", {}).get("media") or x.get("message", {}).get("document") or x.get("message", {}).get("photos") or x.get("message", {}).get("text") or x.get("message", {}).get("caption"))]
+        ids = [int(m["message_id"]) for m in candidates[:10] if m.get("message_id") is not None]
     by_id = {str(x.get("message", {}).get("message_id")): x.get("message", {}) for x in updates}
     manifest = {"channel": channel, "message_ids": ids, "downloads": [], "files": []}
 
