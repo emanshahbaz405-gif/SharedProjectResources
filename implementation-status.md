@@ -82,3 +82,11 @@
 - Rubika webhook registration previously returned success and two backlog updates were reported, but neither produced a normalized message record in KV. A real channel file event is still needed to verify the Rubika payload and download hostname.
 - After secret rotation, the marker records are deliberately marked for reconciliation. Do not mark the rotated webhooks active until the next scheduled reconciliation updates both markers and a real delivery is accepted.
 - No PDF has yet been confirmed in D1 from Bale or Rubika.
+
+
+## Admin-triggered webhook reconciliation (2026-12-27)
+
+- CI run #21 passed after adding an admin-triggered reconciliation action to the existing `/setup` page.
+- Bridge Worker latest deployment: `4fa818fa-5df8-491e-8f4f-2d6a13a3acc2`.
+- The setup page button now reads «بررسی اتصال و ثبت پیام‌رسان‌ها» and calls the existing admin-protected `/register` route; that route reconciles Telegram, Bale, and Rubika without returning webhook secrets.
+- Provider secret bindings have been rotated; the old secret-bearing KV marker URLs have been replaced with a non-secret pending marker. Final webhook re-registration remains pending until this admin action runs or the next confirmed scheduled execution.
