@@ -14,5 +14,7 @@ test("provider bridge worker parses and exposes both provider webhook routes", a
   assert.match(source, /updateBotEndpoints/);
   assert.match(source, /setWebhook/);
   assert.match(source, /provider-allowed-chat:/);
+  assert.match(source, /providerReprocess/);
+  assert.match(source, /ensureProviderWebhooks/);
   assert.match(source, /\/internal\/ingest/);
 });
