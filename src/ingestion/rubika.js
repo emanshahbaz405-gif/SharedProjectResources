@@ -41,6 +41,8 @@ export function normalizeRubikaUpdate(update, {
   allowedChatIds
 } = {}) {
   if (!update || typeof update !== "object") throw new TypeError("invalid_rubika_update");
+  // Official receiveUpdate webhook wraps the Update object in { update: ... }.
+  update = update.update && typeof update.update === "object" ? update.update : update;
   if (update.type !== "NewMessage") throw new TypeError("rubika_update_not_new_message");
   if (typeof accountId !== "string" || !accountId.trim()) throw new TypeError("rubika_account_id_required");
   if (!Array.isArray(allowedChatIds) || allowedChatIds.length === 0) {
