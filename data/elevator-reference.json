@@ -652,7 +652,13 @@
         "motor_power_kW": "1.1-3",
         "evidence_class": "explicit_catalog_table_value",
         "capture_method": "read variant-specific printed power-unit drawings/tables; do not combine KV/EV10 and H2S variants",
-        "review_status": "visual_page_scan_and_text_layer_check"
+        "review_status": "all_three_valve_variants_visually_verified",
+        "source_pdf_pages": [
+          2,
+          3,
+          4
+        ],
+        "note": "Use power_unit_variants for each valve-specific record; do not combine unlike KV, EV10 and H2S flow limits or motor-power ranges."
       },
       {
         "type": "MHY2",
@@ -666,7 +672,13 @@
         "motor_power_kW": "1.1-3",
         "evidence_class": "explicit_catalog_table_value",
         "capture_method": "read variant-specific printed power-unit drawings/tables; do not combine KV/EV10 and H2S variants",
-        "review_status": "visual_page_scan_and_text_layer_check"
+        "review_status": "all_three_valve_variants_visually_verified",
+        "source_pdf_pages": [
+          5,
+          6,
+          7
+        ],
+        "note": "Use power_unit_variants for each valve-specific record; do not combine unlike KV, EV10 and H2S flow limits or motor-power ranges."
       },
       {
         "type": "MHY3",
@@ -680,7 +692,13 @@
         "motor_power_kW": "0.75-2.2",
         "evidence_class": "explicit_catalog_table_value",
         "capture_method": "read variant-specific printed power-unit drawings/tables; do not combine KV/EV10 and H2S variants",
-        "review_status": "visual_page_scan_and_text_layer_check"
+        "review_status": "all_three_valve_variants_visually_verified",
+        "source_pdf_pages": [
+          8,
+          9,
+          10
+        ],
+        "note": "Use power_unit_variants for each valve-specific record; do not combine unlike KV, EV10 and H2S flow limits or motor-power ranges."
       }
     ],
     "hose_connection_options": [
@@ -708,7 +726,247 @@
         "thread": "M30x2"
       },
       "review_status": "high_resolution_visual_check"
-    }
+    },
+    "power_unit_variants": [
+      {
+        "pdf_page": 2,
+        "manual_page": "HL 10.02 1/9",
+        "model": "MHY4",
+        "valve": "KV",
+        "flow_l_min": "8–35",
+        "motor_kW": "1.1–3",
+        "tank_l": 4,
+        "max_working_oil_l": 38,
+        "total_oil_l_limit": 42,
+        "overall_height_mm": 640,
+        "tank_height_mm": 345,
+        "base_length_mm": 600,
+        "base_width_mm": 300,
+        "source": {
+          "file_message_id": 86,
+          "pdf_page": 2,
+          "manual_page": "HL 10.02 1/9",
+          "revision": "D",
+          "date": "09-15"
+        },
+        "evidence_class": "explicit_catalog_table_value_and_dimension_callout",
+        "capture_method": "read model/valve title, printed performance box and dimension leaders on the page image; no pixel scaling",
+        "review_status": "page_image_verified"
+      },
+      {
+        "pdf_page": 3,
+        "manual_page": "HL 10.02 2/9",
+        "model": "MHY4",
+        "valve": "EV10 3/4 inch",
+        "flow_l_min": "8–35",
+        "motor_kW": "1.1–3",
+        "tank_l": 4,
+        "max_working_oil_l": 38,
+        "total_oil_l_limit": 42,
+        "overall_height_mm": 640,
+        "tank_height_mm": 345,
+        "base_length_mm": 600,
+        "base_width_mm": 300,
+        "source": {
+          "file_message_id": 86,
+          "pdf_page": 3,
+          "manual_page": "HL 10.02 2/9",
+          "revision": "D",
+          "date": "09-15"
+        },
+        "evidence_class": "explicit_catalog_table_value_and_dimension_callout",
+        "capture_method": "read model/valve title, printed performance box and dimension leaders on the page image; no pixel scaling",
+        "review_status": "page_image_verified"
+      },
+      {
+        "pdf_page": 4,
+        "manual_page": "HL 10.02 3/9",
+        "model": "MHY4",
+        "valve": "H2S two-speed",
+        "flow_l_min": "8–30",
+        "motor_kW": "1.1–3",
+        "tank_l": 4,
+        "max_working_oil_l": 38,
+        "total_oil_l_limit": 42,
+        "overall_height_mm": 640,
+        "tank_height_mm": 345,
+        "base_length_mm": 600,
+        "base_width_mm": 300,
+        "source": {
+          "file_message_id": 86,
+          "pdf_page": 4,
+          "manual_page": "HL 10.02 3/9",
+          "revision": "D",
+          "date": "09-15"
+        },
+        "evidence_class": "explicit_catalog_table_value_and_dimension_callout",
+        "capture_method": "read model/valve title, printed performance box and dimension leaders on the page image; no pixel scaling",
+        "review_status": "page_image_verified"
+      },
+      {
+        "pdf_page": 5,
+        "manual_page": "HL 10.02 4/9",
+        "model": "MHY2",
+        "valve": "KV",
+        "flow_l_min": "8–23",
+        "motor_kW": "1.1–3",
+        "tank_l": 8,
+        "max_working_oil_l": 19,
+        "total_oil_l_limit": 27,
+        "overall_height_mm": 575,
+        "tank_height_mm": 291,
+        "base_length_mm": 500,
+        "base_width_mm": 260,
+        "source": {
+          "file_message_id": 86,
+          "pdf_page": 5,
+          "manual_page": "HL 10.02 4/9",
+          "revision": "D",
+          "date": "09-15"
+        },
+        "evidence_class": "explicit_catalog_table_value_and_dimension_callout",
+        "capture_method": "read model/valve title, printed performance box and dimension leaders on the page image; no pixel scaling",
+        "review_status": "page_image_verified"
+      },
+      {
+        "pdf_page": 6,
+        "manual_page": "HL 10.02 5/9",
+        "model": "MHY2",
+        "valve": "EV10 3/4 inch",
+        "flow_l_min": "8–23",
+        "motor_kW": "1.1–3",
+        "tank_l": 8,
+        "max_working_oil_l": 19,
+        "total_oil_l_limit": 27,
+        "overall_height_mm": 575,
+        "tank_height_mm": 291,
+        "base_length_mm": 500,
+        "base_width_mm": 260,
+        "source": {
+          "file_message_id": 86,
+          "pdf_page": 6,
+          "manual_page": "HL 10.02 5/9",
+          "revision": "D",
+          "date": "09-15"
+        },
+        "evidence_class": "explicit_catalog_table_value_and_dimension_callout",
+        "capture_method": "read model/valve title, printed performance box and dimension leaders on the page image; no pixel scaling",
+        "review_status": "page_image_verified"
+      },
+      {
+        "pdf_page": 7,
+        "manual_page": "HL 10.02 6/9",
+        "model": "MHY2",
+        "valve": "H2S two-speed",
+        "flow_l_min": "8–23",
+        "motor_kW": "1.1–3",
+        "tank_l": 8,
+        "max_working_oil_l": 19,
+        "total_oil_l_limit": 27,
+        "overall_height_mm": 575,
+        "tank_height_mm": 291,
+        "base_length_mm": 500,
+        "base_width_mm": 260,
+        "source": {
+          "file_message_id": 86,
+          "pdf_page": 7,
+          "manual_page": "HL 10.02 6/9",
+          "revision": "D",
+          "date": "09-15"
+        },
+        "evidence_class": "explicit_catalog_table_value_and_dimension_callout",
+        "capture_method": "read model/valve title, printed performance box and dimension leaders on the page image; no pixel scaling",
+        "review_status": "page_image_verified"
+      },
+      {
+        "pdf_page": 8,
+        "manual_page": "HL 10.02 7/9",
+        "model": "MHY3",
+        "valve": "KV",
+        "flow_l_min": "8–23",
+        "motor_kW": "0.75–2.2",
+        "tank_l": 9,
+        "max_working_oil_l": 40,
+        "total_oil_l_limit": 49,
+        "overall_height_mm": 690,
+        "inner_height_mm": 490,
+        "base_length_mm": 670,
+        "base_width_mm": 265,
+        "source": {
+          "file_message_id": 86,
+          "pdf_page": 8,
+          "manual_page": "HL 10.02 7/9",
+          "revision": "D",
+          "date": "09-15"
+        },
+        "evidence_class": "explicit_catalog_table_value_and_dimension_callout",
+        "capture_method": "read model/valve title, printed performance box and dimension leaders on the page image; no pixel scaling",
+        "review_status": "page_image_verified"
+      },
+      {
+        "pdf_page": 9,
+        "manual_page": "HL 10.02 8/9",
+        "model": "MHY3",
+        "valve": "EV10 3/4 inch",
+        "flow_l_min": "8–30",
+        "motor_kW": "0.75–3",
+        "tank_l": 9,
+        "max_working_oil_l": 40,
+        "total_oil_l_limit": 49,
+        "overall_height_mm": 690,
+        "inner_height_mm": 490,
+        "base_length_mm": 670,
+        "base_width_mm": 265,
+        "source": {
+          "file_message_id": 86,
+          "pdf_page": 9,
+          "manual_page": "HL 10.02 8/9",
+          "revision": "D",
+          "date": "09-15"
+        },
+        "evidence_class": "explicit_catalog_table_value_and_dimension_callout",
+        "capture_method": "read model/valve title, printed performance box and dimension leaders on the page image; no pixel scaling",
+        "review_status": "page_image_verified"
+      },
+      {
+        "pdf_page": 10,
+        "manual_page": "HL 10.02 9/9",
+        "model": "MHY3",
+        "valve": "H2S two-speed",
+        "flow_l_min": "8–30",
+        "motor_kW": "0.75–3",
+        "tank_l": 9,
+        "max_working_oil_l": 40,
+        "total_oil_l_limit": 49,
+        "overall_height_mm": 690,
+        "inner_height_mm": 490,
+        "base_length_mm": 670,
+        "base_width_mm": 265,
+        "source": {
+          "file_message_id": 86,
+          "pdf_page": 10,
+          "manual_page": "HL 10.02 9/9",
+          "revision": "D",
+          "date": "09-15"
+        },
+        "evidence_class": "explicit_catalog_table_value_and_dimension_callout",
+        "capture_method": "read model/valve title, printed performance box and dimension leaders on the page image; no pixel scaling",
+        "review_status": "page_image_verified"
+      }
+    ],
+    "hose_connection_options_source_pages": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "hose_connection_options_evidence_class": "explicit_catalog_dimension_callout",
+    "hose_connection_options_note": "The catalogue labels these as available connection-size alternatives. Confirm the selected option on the exact ordered unit; do not model all three as simultaneously installed."
   },
   "dongbo_escalator_chain": [
     {
@@ -834,7 +1092,140 @@
       "pending_detail": [
         "fully transcribe technical table cells on PDF pages 100-102; current OCR is not sufficiently reliable for every cell",
         "part-number and dimensional data are not printed on spare-parts picture lists on PDF pages 107-108"
-      ]
+      ],
+      "table_inventory": {
+        "pdf_page_100": [
+          {
+            "table": "automatic telescopic car door, double-leaf",
+            "rows": 9,
+            "columns": [
+              "door size",
+              "length",
+              "width",
+              "thickness",
+              "standard height",
+              "opening height",
+              "door weight"
+            ],
+            "status": "visual review complete; row-by-row transcription pending",
+            "evidence_class": "unresolved"
+          },
+          {
+            "table": "automatic telescopic car door, three-leaf",
+            "rows": 9,
+            "columns": [
+              "door size",
+              "length",
+              "width",
+              "thickness",
+              "standard height",
+              "opening height",
+              "door weight"
+            ],
+            "status": "visual review complete; row-by-row transcription pending",
+            "evidence_class": "unresolved"
+          },
+          {
+            "table": "automatic telescopic car door, four-leaf",
+            "rows": 9,
+            "columns": [
+              "door size",
+              "length",
+              "width",
+              "thickness",
+              "standard height",
+              "opening height",
+              "door weight"
+            ],
+            "status": "visual review complete; row-by-row transcription pending",
+            "evidence_class": "unresolved"
+          }
+        ],
+        "pdf_page_101": [
+          {
+            "table": "automatic landing telescopic door, double-leaf",
+            "rows": 9,
+            "columns": [
+              "door size",
+              "length",
+              "width",
+              "thickness",
+              "standard height",
+              "opening height",
+              "door weight"
+            ],
+            "status": "visual review complete; row-by-row transcription pending",
+            "evidence_class": "unresolved"
+          },
+          {
+            "table": "automatic landing telescopic door, three-leaf",
+            "rows": 8,
+            "columns": [
+              "door size",
+              "length",
+              "width",
+              "thickness",
+              "standard height",
+              "opening height",
+              "door weight"
+            ],
+            "status": "visual review complete; row-by-row transcription pending",
+            "evidence_class": "unresolved"
+          }
+        ],
+        "pdf_page_102": [
+          {
+            "table": "automatic central-opening car door",
+            "rows": 6,
+            "columns": [
+              "door size",
+              "length",
+              "width",
+              "thickness",
+              "standard height",
+              "opening height",
+              "door weight"
+            ],
+            "status": "visual review complete; row-by-row transcription pending",
+            "evidence_class": "unresolved"
+          },
+          {
+            "table": "automatic central-opening landing door",
+            "rows": 6,
+            "columns": [
+              "door size",
+              "length",
+              "width",
+              "thickness",
+              "standard height",
+              "opening height",
+              "door weight"
+            ],
+            "status": "visual review complete; row-by-row transcription pending",
+            "evidence_class": "unresolved"
+          }
+        ],
+        "note": "Persian digits and dense raster table cells require independent second-pass transcription. No table cell values from these pages are being promoted into engineering dimensions until cross-checked."
+      },
+      "parts_plates": {
+        "pdf_page_107": {
+          "families": [
+            "car-door spare parts",
+            "landing-door spare parts"
+          ],
+          "status": "component names and visual categories only; no manufacturer part numbers or dimension callouts",
+          "evidence_class": "unresolved"
+        },
+        "pdf_page_108": {
+          "families": [
+            "central-opening door spare parts",
+            "telescopic landing-door spare parts",
+            "car-door spare parts"
+          ],
+          "status": "component names and visual categories only; no manufacturer part numbers or dimension callouts",
+          "evidence_class": "unresolved"
+        }
+      }
     },
     "selecom book 3201and hydra plusp1.pdf": {
       "message_id": 85,
@@ -885,7 +1276,40 @@
       ],
       "pending_detail": [
         "catalogue includes standard roller-chain sprocket tables on PDF pages 114-134, but these are not confirmed as compatible with escalator chain C-13T; no C-13T-specific sprocket drawing identified"
-      ]
+      ],
+      "sprocket_review": "PDF pp.114–134 checked; only standard roller, double-pitch and standard conveyor chain sprocket sections identified; no C-13T-specific escalator sprocket drawing found."
     }
+  },
+  "dongbo_sprocket_review": {
+    "source": {
+      "file_message_id": 87,
+      "pdf_pages_reviewed": [
+        114,
+        115,
+        116,
+        117,
+        118,
+        119,
+        120,
+        121,
+        122,
+        123,
+        124,
+        125,
+        126,
+        127,
+        128,
+        129,
+        130,
+        131,
+        132,
+        133,
+        134
+      ]
+    },
+    "finding": "The sprocket section is explicitly titled for standard roller chain, double-pitch chain and standard conveyor chain. It does not identify a sprocket for DBC C-13T escalator step chain.",
+    "evidence_class": "unresolved",
+    "status": "no_C13T_specific_sprocket_drawing_found_in_this_catalogue",
+    "restriction": "Do not reuse standard roller/conveyor chain sprocket tooth profiles or dimensions for C-13T without written manufacturer confirmation."
   }
 }
