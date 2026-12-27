@@ -1,3 +1,0 @@
-ADMIN_SECRET=replace-with-local-secret
-TELEGRAM_BOT_TOKEN=replace-with-bot-token
-TELEGRAM_WEBHOOK_SECRET=replace-with-webhook-secret
