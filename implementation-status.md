@@ -33,10 +33,12 @@
 - R2 binary archival remains optional and is not required for the current searchable-text workflow.
 - Hydronic MINI 80x5's exact pressure-port location/connector and native STEP/IGES geometry remain unresolved; request the manufacturer's current drawing or written confirmation before creating a pipe route or treating the reconstruction as manufacturing CAD.
 - **Rubika adapter is implemented as an isolated, tested module only; no Rubika webhook route is deployed or active.** The recovered Worker sources are archived in GitHub, but production integration still requires a reviewed route in the correct deployed Worker/API source and a controlled deployment.
-- Create and configure Rubika and Bale bots; obtain their tokens directly in Cloudflare Worker secrets. Validate channel/group attachment delivery and real file-size limits.
+- Rubika bot/token and Bale bot/token are configured in Cloudflare secret bindings; Bale bot has been added to the target channel as an administrator per owner confirmation. Validate live channel update delivery and real file-size limits before activation.
 - Complete Meta WhatsApp Business onboarding, phone-number registration, permissions, webhook subscription, and access-token setup before testing inbound media.
 - For Rubika, obtain bot token and approved chat/channel IDs directly in Cloudflare secrets/config; confirm bot membership and real attachment delivery. Capture the official `getFile` hostname from a real response and add it to the allowlist. Then wire the isolated module into the recovered Worker/API source, add replay/idempotency and D1 integration, and run a real file end-to-end test before activation.
-- Implement Bale and WhatsApp adapters independently; verify provider authentication, duplicate delivery, download refresh, SHA-256, idempotency, D1 grants, and failure reporting.
+- Bale adapter is now implemented and covered by isolated unit tests in `src/ingestion/bale.js` and `test/bale-ingestion.test.mjs`. It is not connected to a production webhook and has not downloaded/indexed a real channel file.
+- Register `BALE_WEBHOOK_SECRET` (at least 32 random characters) in the `tesltec-telegram-bridge` Worker secrets; `BALE_BOT_TOKEN` was confirmed present. Then wire the adapter into the recovered Worker with approved channel IDs, webhook registration, replay/idempotency handling, shared Document API forwarding, and D1 read-back verification.
+- Implement WhatsApp adapter independently; verify provider authentication, duplicate delivery, download refresh, SHA-256, idempotency, D1 grants, and failure reporting.
 - WhatsApp's initial supported workflow is an inbound business-number conversation; do not assume public-channel or group support without explicit eligibility for Meta Groups API.
 
 ## Deployment safety
