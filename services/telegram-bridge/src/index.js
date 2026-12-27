@@ -20,6 +20,26 @@ async function verifyArchiveRunner(request){
 }
 
 export default {
+ async scheduled(controller, env) {
+  const webhookUrl="https://tesltec-telegram-bridge.ilia-ghasemipor.workers.dev/telegram/webhook";
+  const requiredUpdates=["channel_post","edited_channel_post"];
+  const status={checked_at:new Date().toISOString(),webhook_url:webhookUrl};
+  try {
+   if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_WEBHOOK_SECRET)throw new Error("telegram_webhook_secrets_missing");
+   const api="https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/";
+   const readInfo=async()=>{const response=await fetch(api+"getWebhookInfo");const body=await response.json();if(!response.ok||!body.ok)throw new Error("telegram_get_webhook_info_failed:"+String(body.description||response.status));return body.result||{};};
+   let info=await readInfo();
+   const allowed=Array.isArray(info.allowed_updates)?info.allowed_updates:[];
+   if(info.url!==webhookUrl||requiredUpdates.some(x=>!allowed.includes(x))){
+    const response=await fetch(api+"setWebhook",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({url:webhookUrl,secret_token:env.TELEGRAM_WEBHOOK_SECRET,allowed_updates:requiredUpdates,drop_pending_updates:false})});
+    const body=await response.json();if(!response.ok||!body.ok)throw new Error("telegram_set_webhook_failed:"+String(body.description||response.status));
+    info=await readInfo();
+   }
+   if(info.url!==webhookUrl||requiredUpdates.some(x=>!(info.allowed_updates||[]).includes(x)))throw new Error("telegram_webhook_verification_failed");
+   Object.assign(status,{ok:true,registered_or_verified:true,pending_update_count:info.pending_update_count||0,last_error_date:info.last_error_date||null,last_error_message:info.last_error_message||null});
+   await env.UPDATES.put("system:webhook-health",JSON.stringify(status),{expirationTtl:2592000});
+  } catch(error) {status.ok=false;status.error=String(error&&error.message||error).slice(0,400);await env.UPDATES.put("system:webhook-health",JSON.stringify(status),{expirationTtl:2592000});throw error;}
+ },
  async fetch(request, env, ctx) {
   const url = new URL(request.url);
   const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
@@ -56,6 +76,12 @@ export default {
    return new Response(html,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"}});
   }
   if(url.pathname==="/health"&&request.method==="GET")return json({ok:true,service:"Tesltec Telegram Bridge",image_proxy:true});
+  if(url.pathname==="/ingestion-status"&&request.method==="GET"){
+   if(!authorized)return json({ok:false,error:"unauthorized"},401);
+   const saved=await env.UPDATES.get("system:webhook-health");
+   const recent=await env.UPDATES.list({prefix:"update:",limit:1000});
+   return json({ok:true,webhook:saved?JSON.parse(saved):null,received_update_records:recent.keys.length});
+  }
   if(url.pathname==="/tg-image"&&request.method==="GET"){
    if(!env.ADMIN_SECRET||!env.TELEGRAM_BOT_TOKEN)return json({ok:false},503);
    const fid=url.searchParams.get("fid")||"",exp=Number(url.searchParams.get("exp")),sig=url.searchParams.get("sig")||"",now=Math.floor(Date.now()/1000);
@@ -186,6 +212,7 @@ export default {
    catch(e){const error=String(e?.message||e).slice(0,500);await pdfStatus(mid,{status:"failed",filename:record.message.document.file_name||null,retry:true,error});return json({ok:false,status:"failed",error},502)}
   }
   if(url.pathname==="/register"&&request.method==="POST"){
+   if(!authorized)return json({ok:false,error:"unauthorized"},401);
    if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_WEBHOOK_SECRET)return json({ok:false,error:"missing_telegram_secrets"},503);
    const r=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/setWebhook",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({url:url.origin+"/telegram/webhook",secret_token:env.TELEGRAM_WEBHOOK_SECRET,allowed_updates:["channel_post","edited_channel_post"],drop_pending_updates:false})});
    const j=await r.json();return json({ok:!!j.ok,result:j.ok?"Webhook registered":j.description},j.ok?200:502);
