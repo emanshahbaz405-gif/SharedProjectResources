@@ -23,7 +23,7 @@
 - Cloudflare Git repository connection is configured for this repository on `main`.
 - Recovered and committed the exact source exports for both deployed Cloudflare Workers plus redacted non-secret settings under `cloudflare-export/`; no production Worker was redeployed by this export.
 - Added a provider-neutral ingestion contract with normalization, idempotency keys, byte-length validation, and SHA-256 verification; its GitHub Actions run `52127200547` completed successfully (5/5 tests).
-- Added an isolated Rubika adapter in `src/ingestion/rubika.js`: secret-path webhook authorization helper, `NewMessage` attachment normalization, explicit chat allowlist, official `getFile` call, HTTPS download-host allowlist, bounded download reads, size validation, and SHA-256 verification. CI run `52128942065` executed the expanded test command successfully; final run conclusion is being checked.
+- Added an isolated Rubika adapter in `src/ingestion/rubika.js`: secret-path webhook authorization helper, `NewMessage` attachment normalization, explicit chat allowlist, official `getFile` call, HTTPS download-host allowlist, bounded download reads, size validation, and SHA-256 verification. CI run `52128942065` completed successfully: 11/11 tests passed, 0 failed.
 
 ## Remaining integration work
 
