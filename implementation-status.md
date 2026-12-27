@@ -70,3 +70,15 @@
 - Production API Worker `shared-project-resources-api` deployed successfully (version `c7930ae4-d111-483d-a05c-6481e2a2528a`).
 - Production bridge Worker `tesltec-telegram-bridge` deployed successfully (version `2cc86e10-623f-428f-8a8d-3d4565d0572f`). Required secret bindings, service binding, and KV binding were preserved. A stray plain-text binding with a misspelled Bale secret name was removed.
 - The bridge has a five-minute Cron trigger. Provider webhook registration and backlog capture are performed by its next scheduled reconciliation. At the time of this status update, the provider registration markers had not yet appeared in KV; do not mark live ingestion complete until registration, real delivery, and D1 read-back are verified.
+
+
+## Webhook secret hardening and provider validation (2026-12-27)
+
+- Rotated `BALE_WEBHOOK_SECRET` and `RUBIKA_WEBHOOK_SECRET` to fresh 256-bit random values stored only as Cloudflare secret bindings; values are not recorded in GitHub or this status file.
+- Updated the bridge so webhook marker records store only a redacted path placeholder, never the secret-bearing webhook URL. Previous KV marker URLs were overwritten to remove the old path values and force re-registration.
+- CI run #19 passed, including Worker syntax/source checks for secret-redacted markers and adapter/API tests.
+- Bale backlog identified the intended channel as chat ID `4379269512`, title `Site Resources IlianaLift.ir`, username `siteresourcesilianaliftir`; it was auto-approved. A separate private chat was kept pending and is not allowed.
+- The captured Bale channel event was the bot-join event and contained no file. The captured private `/start` messages were not ingested.
+- Rubika webhook registration previously returned success and two backlog updates were reported, but neither produced a normalized message record in KV. A real channel file event is still needed to verify the Rubika payload and download hostname.
+- After secret rotation, the marker records are deliberately marked for reconciliation. Do not mark the rotated webhooks active until the next scheduled reconciliation updates both markers and a real delivery is accepted.
+- No PDF has yet been confirmed in D1 from Bale or Rubika.
