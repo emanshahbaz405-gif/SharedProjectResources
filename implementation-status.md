@@ -48,3 +48,12 @@
 - Do not create a second resource channel, bridge, database, or project-specific ingestion pipeline.
 - The existing project-specific database `ilianalift-app` remains untouched.
 - Do not claim Rubika, Bale, or WhatsApp ingestion operational until a real attachment has been downloaded, hash-verified, indexed, and read back through the project-scoped API.
+
+## Multi-messenger source-aware API work (2026-12-27)
+
+- Added a source-aware internal PDF ingestion route at `POST /internal/ingest` in the recovered API bundle. It accepts only `bale` or `rubika` through the authenticated internal request, and records the provider value in `documents.source` and the ingestion event type.
+- Existing `/internal/telegram/ingest` and `/internal/telegram/archive-index` behavior is preserved.
+- Added `src/ingestion/provider-forward.js` and `test/provider-forward.test.mjs` to standardize provider identity, channel/message/file metadata and authenticated forwarding.
+- The three new provider-forward tests passed locally with Node's test runner.
+- This is source preparation only: the API and bridge Worker have not yet been deployed with the new route; Bale and Rubika webhooks are not yet active.
+- Production activation still requires the Worker webhook handlers, channel-ID allowlists, Rubika's real `getFile` download hostname verification, live file delivery, and D1 read-back verification. Do not treat either provider as operational until those checks pass.
