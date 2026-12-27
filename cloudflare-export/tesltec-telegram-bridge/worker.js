@@ -139,26 +139,37 @@ async function ensureProviderWebhooks(env){
  const status={};
  if(env.BALE_BOT_TOKEN&&env.BALE_WEBHOOK_SECRET){
   try{
-   if(!(await env.UPDATES.get("provider:webhook:bale"))){
-    const pending=await providerApi("bale",env.BALE_BOT_TOKEN,"getUpdates",{limit:100});
-    const updates=Array.isArray(pending)?pending:[];
-    for(const u of updates)await providerCapture("bale",u,env);
+   const markerKey="provider:webhook:bale",markerUrl=base+"/bale/webhook/[secret]";
+   const savedRaw=await env.UPDATES.get(markerKey),saved=savedRaw?JSON.parse(savedRaw):null;
+   if(!saved||saved.url!==markerUrl){
+    let updates=[];
+    if(!saved){
+     const pending=await providerApi("bale",env.BALE_BOT_TOKEN,"getUpdates",{limit:100});
+     updates=Array.isArray(pending)?pending:[];
+     for(const u of updates)await providerCapture("bale",u,env);
+    }
     const url=base+"/bale/webhook/"+encodeURIComponent(env.BALE_WEBHOOK_SECRET);
     await providerApi("bale",env.BALE_BOT_TOKEN,"setWebhook",{url,allowed_updates:["channel_post","message"],drop_pending_updates:false});
-    await env.UPDATES.put("provider:webhook:bale",JSON.stringify({registered_at:new Date().toISOString(),url,backlog_captured:updates.length}),{expirationTtl:31536000});
+    await env.UPDATES.put(markerKey,JSON.stringify({registered_at:new Date().toISOString(),url:markerUrl,backlog_captured:saved?.backlog_captured??updates.length}),{expirationTtl:31536000});
    }
    status.bale={ok:true,registered:true};
   }catch(e){status.bale={ok:false,error:String(e?.message||e).slice(0,240)};}
  }
  if(env.RUBIKA_BOT_TOKEN&&env.RUBIKA_WEBHOOK_SECRET){
   try{
-   if(!(await env.UPDATES.get("provider:webhook:rubika"))){
-    const pending=await providerApi("rubika",env.RUBIKA_BOT_TOKEN,"getUpdates",{limit:100});
-    const updates=Array.isArray(pending?.updates)?pending.updates:[];
-    for(const u of updates)await providerCapture("rubika",u,env);
+   const markerKey="provider:webhook:rubika",markerUrl=base+"/rubika/webhook/[secret]";
+   const savedRaw=await env.UPDATES.get(markerKey),saved=savedRaw?JSON.parse(savedRaw):null;
+   if(!saved||saved.url!==markerUrl){
+    let updates=[],nextOffset=null;
+    if(!saved){
+     const pending=await providerApi("rubika",env.RUBIKA_BOT_TOKEN,"getUpdates",{limit:100});
+     updates=Array.isArray(pending?.updates)?pending.updates:[];
+     nextOffset=pending?.next_offset_id||null;
+     for(const u of updates)await providerCapture("rubika",u,env);
+    }
     const url=base+"/rubika/webhook/"+encodeURIComponent(env.RUBIKA_WEBHOOK_SECRET);
     await providerApi("rubika",env.RUBIKA_BOT_TOKEN,"updateBotEndpoints",{url,type:"ReceiveUpdate"});
-    await env.UPDATES.put("provider:webhook:rubika",JSON.stringify({registered_at:new Date().toISOString(),url,backlog_captured:updates.length,next_offset_id:pending?.next_offset_id||null}),{expirationTtl:31536000});
+    await env.UPDATES.put(markerKey,JSON.stringify({registered_at:new Date().toISOString(),url:markerUrl,backlog_captured:saved?.backlog_captured??updates.length,next_offset_id:saved?.next_offset_id??nextOffset}),{expirationTtl:31536000});
    }
    status.rubika={ok:true,registered:true};
   }catch(e){status.rubika={ok:false,error:String(e?.message||e).slice(0,240)};}
