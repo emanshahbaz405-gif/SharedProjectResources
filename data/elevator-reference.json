@@ -61,7 +61,10 @@
         "file_message_id": 83,
         "pdf_page": 18
       },
-      "status": "transcribed_from_drawing"
+      "status": "verified_explicit_dimension_callouts",
+      "evidence_class": "explicit_catalog_dimension_callout",
+      "capture_method": "read_dimension_label_from_scanned_catalog_drawing; no pixel measurement",
+      "review_status": "high_resolution_visual_check"
     },
     {
       "location": "car",
@@ -79,7 +82,10 @@
         "file_message_id": 83,
         "pdf_page": 18
       },
-      "status": "transcribed_from_drawing"
+      "status": "verified_explicit_dimension_callouts",
+      "evidence_class": "explicit_catalog_dimension_callout",
+      "capture_method": "read_dimension_label_from_scanned_catalog_drawing; no pixel measurement",
+      "review_status": "high_resolution_visual_check"
     },
     {
       "location": "car",
@@ -97,7 +103,10 @@
         "file_message_id": 83,
         "pdf_page": 19
       },
-      "status": "transcribed_from_drawing"
+      "status": "verified_explicit_dimension_callouts",
+      "evidence_class": "explicit_catalog_dimension_callout",
+      "capture_method": "read_dimension_label_from_scanned_catalog_drawing; no pixel measurement",
+      "review_status": "high_resolution_visual_check"
     },
     {
       "location": "car",
@@ -115,7 +124,10 @@
         "file_message_id": 83,
         "pdf_page": 19
       },
-      "status": "transcribed_from_drawing"
+      "status": "verified_explicit_dimension_callouts",
+      "evidence_class": "explicit_catalog_dimension_callout",
+      "capture_method": "read_dimension_label_from_scanned_catalog_drawing; no pixel measurement",
+      "review_status": "high_resolution_visual_check"
     },
     {
       "location": "car",
@@ -133,7 +145,10 @@
         "file_message_id": 83,
         "pdf_page": 20
       },
-      "status": "transcribed_from_drawing"
+      "status": "verified_explicit_dimension_callouts",
+      "evidence_class": "explicit_catalog_dimension_callout",
+      "capture_method": "read_dimension_label_from_scanned_catalog_drawing; no pixel measurement",
+      "review_status": "high_resolution_visual_check"
     },
     {
       "location": "car",
@@ -151,7 +166,10 @@
         "file_message_id": 83,
         "pdf_page": 20
       },
-      "status": "transcribed_from_drawing"
+      "status": "verified_explicit_dimension_callouts",
+      "evidence_class": "explicit_catalog_dimension_callout",
+      "capture_method": "read_dimension_label_from_scanned_catalog_drawing; no pixel measurement",
+      "review_status": "high_resolution_visual_check"
     },
     {
       "location": "landing",
@@ -168,7 +186,10 @@
         "file_message_id": 83,
         "pdf_page": 21
       },
-      "status": "transcribed_from_drawing"
+      "status": "verified_explicit_dimension_callouts",
+      "evidence_class": "explicit_catalog_dimension_callout",
+      "capture_method": "read_dimension_label_from_scanned_catalog_drawing; no pixel measurement",
+      "review_status": "high_resolution_visual_check"
     },
     {
       "location": "landing",
@@ -185,7 +206,10 @@
         "file_message_id": 83,
         "pdf_page": 21
       },
-      "status": "transcribed_from_drawing"
+      "status": "verified_explicit_dimension_callouts",
+      "evidence_class": "explicit_catalog_dimension_callout",
+      "capture_method": "read_dimension_label_from_scanned_catalog_drawing; no pixel measurement",
+      "review_status": "high_resolution_visual_check"
     },
     {
       "location": "landing",
@@ -202,7 +226,10 @@
         "file_message_id": 83,
         "pdf_page": 22
       },
-      "status": "transcribed_from_drawing"
+      "status": "verified_explicit_dimension_callouts",
+      "evidence_class": "explicit_catalog_dimension_callout",
+      "capture_method": "read_dimension_label_from_scanned_catalog_drawing; no pixel measurement",
+      "review_status": "high_resolution_visual_check"
     },
     {
       "location": "landing",
@@ -219,7 +246,10 @@
         "file_message_id": 83,
         "pdf_page": 22
       },
-      "status": "transcribed_from_drawing"
+      "status": "verified_explicit_dimension_callouts",
+      "evidence_class": "explicit_catalog_dimension_callout",
+      "capture_method": "read_dimension_label_from_scanned_catalog_drawing; no pixel measurement",
+      "review_status": "high_resolution_visual_check"
     },
     {
       "location": "landing",
@@ -236,7 +266,10 @@
         "file_message_id": 83,
         "pdf_page": 23
       },
-      "status": "transcribed_from_drawing"
+      "status": "verified_explicit_dimension_callouts",
+      "evidence_class": "explicit_catalog_dimension_callout",
+      "capture_method": "read_dimension_label_from_scanned_catalog_drawing; no pixel measurement",
+      "review_status": "high_resolution_visual_check"
     },
     {
       "location": "landing",
@@ -253,7 +286,10 @@
         "file_message_id": 83,
         "pdf_page": 23
       },
-      "status": "transcribed_from_drawing"
+      "status": "verified_explicit_dimension_callouts",
+      "evidence_class": "explicit_catalog_dimension_callout",
+      "capture_method": "read_dimension_label_from_scanned_catalog_drawing; no pixel measurement",
+      "review_status": "high_resolution_visual_check"
     },
     {
       "location": "car",
@@ -269,7 +305,10 @@
         "file_message_id": 83,
         "pdf_page": 24
       },
-      "status": "transcribed_from_drawing"
+      "status": "verified_explicit_dimension_callouts",
+      "evidence_class": "explicit_catalog_dimension_callout",
+      "capture_method": "read_dimension_label_from_scanned_catalog_drawing; no pixel measurement",
+      "review_status": "high_resolution_visual_check"
     },
     {
       "location": "car",
@@ -285,7 +324,10 @@
         "file_message_id": 83,
         "pdf_page": 24
       },
-      "status": "transcribed_from_drawing"
+      "status": "verified_explicit_dimension_callouts",
+      "evidence_class": "explicit_catalog_dimension_callout",
+      "capture_method": "read_dimension_label_from_scanned_catalog_drawing; no pixel measurement",
+      "review_status": "high_resolution_visual_check"
     },
     {
       "location": "car",
@@ -301,7 +343,10 @@
         "file_message_id": 83,
         "pdf_page": 25
       },
-      "status": "transcribed_from_drawing"
+      "status": "verified_explicit_dimension_callouts",
+      "evidence_class": "explicit_catalog_dimension_callout",
+      "capture_method": "read_dimension_label_from_scanned_catalog_drawing; no pixel measurement",
+      "review_status": "high_resolution_visual_check"
     },
     {
       "location": "landing",
@@ -317,7 +362,10 @@
         "file_message_id": 83,
         "pdf_page": 25
       },
-      "status": "transcribed_from_drawing"
+      "status": "verified_explicit_dimension_callouts",
+      "evidence_class": "explicit_catalog_dimension_callout",
+      "capture_method": "read_dimension_label_from_scanned_catalog_drawing; no pixel measurement",
+      "review_status": "high_resolution_visual_check"
     },
     {
       "location": "landing",
@@ -333,7 +381,10 @@
         "file_message_id": 83,
         "pdf_page": 26
       },
-      "status": "transcribed_from_drawing"
+      "status": "verified_explicit_dimension_callouts",
+      "evidence_class": "explicit_catalog_dimension_callout",
+      "capture_method": "read_dimension_label_from_scanned_catalog_drawing; no pixel measurement",
+      "review_status": "high_resolution_visual_check"
     },
     {
       "location": "landing",
@@ -349,7 +400,10 @@
         "file_message_id": 83,
         "pdf_page": 26
       },
-      "status": "transcribed_from_drawing"
+      "status": "verified_explicit_dimension_callouts",
+      "evidence_class": "explicit_catalog_dimension_callout",
+      "capture_method": "read_dimension_label_from_scanned_catalog_drawing; no pixel measurement",
+      "review_status": "high_resolution_visual_check"
     }
   ],
   "yapseleco_doors": {
@@ -362,7 +416,10 @@
         "panel_height_mm": 2010,
         "panel_width_mm": 370,
         "door_height_expression_mm": "2640-210",
-        "hand": "R/L"
+        "hand": "R/L",
+        "evidence_class": "explicit_catalog_table_value",
+        "capture_method": "read_printed_table_cell; source expressions retained verbatim",
+        "review_status": "high_resolution_visual_check"
       },
       {
         "opening_mm": 800,
@@ -371,7 +428,10 @@
         "panel_height_mm": 2010,
         "panel_width_mm": 420,
         "door_height_expression_mm": "2640-210",
-        "hand": "R/L"
+        "hand": "R/L",
+        "evidence_class": "explicit_catalog_table_value",
+        "capture_method": "read_printed_table_cell; source expressions retained verbatim",
+        "review_status": "high_resolution_visual_check"
       },
       {
         "opening_mm": 900,
@@ -380,7 +440,10 @@
         "panel_height_mm": 2010,
         "panel_width_mm": 470,
         "door_height_expression_mm": "2640-210",
-        "hand": "R/L"
+        "hand": "R/L",
+        "evidence_class": "explicit_catalog_table_value",
+        "capture_method": "read_printed_table_cell; source expressions retained verbatim",
+        "review_status": "high_resolution_visual_check"
       },
       {
         "opening_mm": 1000,
@@ -389,7 +452,10 @@
         "panel_height_mm": 2010,
         "panel_width_mm": 520,
         "door_height_expression_mm": "2640-210",
-        "hand": "R/L"
+        "hand": "R/L",
+        "evidence_class": "explicit_catalog_table_value",
+        "capture_method": "read_printed_table_cell; source expressions retained verbatim",
+        "review_status": "high_resolution_visual_check"
       }
     ],
     "landing_door": [
@@ -400,7 +466,10 @@
         "panel_height_mm": 2010,
         "panel_width_mm": 370,
         "door_height_mm": 2300,
-        "hand": "R/L"
+        "hand": "R/L",
+        "evidence_class": "explicit_catalog_table_value",
+        "capture_method": "read_printed_table_cell; source expressions retained verbatim",
+        "review_status": "high_resolution_visual_check"
       },
       {
         "opening_mm": 800,
@@ -409,7 +478,10 @@
         "panel_height_mm": 2010,
         "panel_width_mm": 420,
         "door_height_mm": 2300,
-        "hand": "R/L"
+        "hand": "R/L",
+        "evidence_class": "explicit_catalog_table_value",
+        "capture_method": "read_printed_table_cell; source expressions retained verbatim",
+        "review_status": "high_resolution_visual_check"
       },
       {
         "opening_mm": 900,
@@ -418,7 +490,10 @@
         "panel_height_mm": 2010,
         "panel_width_mm": 470,
         "door_height_mm": 2300,
-        "hand": "R/L"
+        "hand": "R/L",
+        "evidence_class": "explicit_catalog_table_value",
+        "capture_method": "read_printed_table_cell; source expressions retained verbatim",
+        "review_status": "high_resolution_visual_check"
       },
       {
         "opening_mm": 1000,
@@ -427,13 +502,19 @@
         "panel_height_mm": 2010,
         "panel_width_mm": 520,
         "door_height_mm": 2300,
-        "hand": "R/L"
+        "hand": "R/L",
+        "evidence_class": "explicit_catalog_table_value",
+        "capture_method": "read_printed_table_cell; source expressions retained verbatim",
+        "review_status": "high_resolution_visual_check"
       }
     ],
     "source": {
       "file_message_id": 85,
       "car_printed_page": 22,
-      "landing_printed_page": 25
+      "landing_printed_page": 25,
+      "pdf_page_car_table": 25,
+      "pdf_page_landing_table": 28,
+      "review_status": "verified against page images; printed page labels 22 and 25"
     },
     "notes": [
       "Car door height field retains the source expression 2640-210.",
@@ -455,7 +536,10 @@
         "ecyl_mm": 5,
         "bc_mm": 108,
         "d2_mm": 100,
-        "d3_mm": null
+        "d3_mm": null,
+        "evidence_class": "explicit_catalog_table_value",
+        "capture_method": "read printed technical table on PDF page 1",
+        "review_status": "high_resolution_visual_check"
       },
       {
         "type": "70x5",
@@ -470,7 +554,10 @@
         "ecyl_mm": 5,
         "bc_mm": 108,
         "d2_mm": 100,
-        "d3_mm": null
+        "d3_mm": null,
+        "evidence_class": "explicit_catalog_table_value",
+        "capture_method": "read printed technical table on PDF page 1",
+        "review_status": "high_resolution_visual_check"
       },
       {
         "type": "80x5",
@@ -485,7 +572,10 @@
         "ecyl_mm": 5,
         "bc_mm": 113,
         "d2_mm": 110,
-        "d3_mm": null
+        "d3_mm": null,
+        "evidence_class": "explicit_catalog_table_value",
+        "capture_method": "read printed technical table on PDF page 1",
+        "review_status": "high_resolution_visual_check"
       },
       {
         "type": "80x7.5",
@@ -500,7 +590,10 @@
         "ecyl_mm": 5,
         "bc_mm": 113,
         "d2_mm": 110,
-        "d3_mm": 110
+        "d3_mm": 110,
+        "evidence_class": "explicit_catalog_table_value",
+        "capture_method": "read printed technical table on PDF page 1",
+        "review_status": "high_resolution_visual_check"
       },
       {
         "type": "80x12",
@@ -515,7 +608,10 @@
         "ecyl_mm": 5,
         "bc_mm": 113,
         "d2_mm": 110,
-        "d3_mm": 110
+        "d3_mm": 110,
+        "evidence_class": "explicit_catalog_table_value",
+        "capture_method": "read printed technical table on PDF page 1",
+        "review_status": "high_resolution_visual_check"
       }
     ],
     "jack_common": {
@@ -531,6 +627,16 @@
         "pdf_page": 1,
         "revision": "08",
         "date": "03-23"
+      },
+      "evidence_class": "explicit_catalog_table_value",
+      "capture_method": "printed table values; overall dimension expression separately read from drawing callout",
+      "review_status": "high_resolution_visual_check",
+      "drawing_callouts": {
+        "overall_dimension_expression": "stroke + 235 mm",
+        "max_static_pressure_MPa": 5,
+        "damping_stroke_mm": 35,
+        "pdf_page": 1,
+        "evidence_class": "explicit_catalog_dimension_callout"
       }
     },
     "power_units": [
@@ -543,7 +649,10 @@
           "KV_EV10": "8-35",
           "H2S": "8-30"
         },
-        "motor_power_kW": "1.1-3"
+        "motor_power_kW": "1.1-3",
+        "evidence_class": "explicit_catalog_table_value",
+        "capture_method": "read variant-specific printed power-unit drawings/tables; do not combine KV/EV10 and H2S variants",
+        "review_status": "visual_page_scan_and_text_layer_check"
       },
       {
         "type": "MHY2",
@@ -554,7 +663,10 @@
           "KV_EV10": "8-23",
           "H2S": "8-23"
         },
-        "motor_power_kW": "1.1-3"
+        "motor_power_kW": "1.1-3",
+        "evidence_class": "explicit_catalog_table_value",
+        "capture_method": "read variant-specific printed power-unit drawings/tables; do not combine KV/EV10 and H2S variants",
+        "review_status": "visual_page_scan_and_text_layer_check"
       },
       {
         "type": "MHY3",
@@ -565,7 +677,10 @@
           "KV_EV10": "8-23",
           "H2S": "8-23"
         },
-        "motor_power_kW": "0.75-2.2"
+        "motor_power_kW": "0.75-2.2",
+        "evidence_class": "explicit_catalog_table_value",
+        "capture_method": "read variant-specific printed power-unit drawings/tables; do not combine KV/EV10 and H2S variants",
+        "review_status": "visual_page_scan_and_text_layer_check"
       }
     ],
     "hose_connection_options": [
@@ -580,9 +695,19 @@
       "max_static_pressure_bar": 50,
       "source": {
         "file_message_id": 86,
-        "pdf_pages": "HL 10.06.01-1/2"
+        "pdf_pages": "HL 10.06.01-1/2",
+        "pdf_page": 22
       },
-      "note": "Source instructs trained/authorized personnel for adjustment and calibration."
+      "note": "Source instructs trained/authorized personnel for adjustment and calibration.",
+      "evidence_class": "explicit_catalog_dimension_callout_and_table_value",
+      "capture_method": "read printed title, dimension leaders and flow/pressure notes from PDF page 22",
+      "drawing_dimensions_mm": {
+        "body_width": 50,
+        "body_height": 100,
+        "port_center_spacing": 35.5,
+        "thread": "M30x2"
+      },
+      "review_status": "high_resolution_visual_check"
     }
   },
   "dongbo_escalator_chain": [
@@ -595,8 +720,12 @@
       "breaking_load_kgf": 8300,
       "source": {
         "file_message_id": 87,
-        "printed_page": 106
-      }
+        "printed_page": 107,
+        "pdf_page": 105
+      },
+      "evidence_class": "explicit_catalog_table_value",
+      "capture_method": "read printed table row on PDF page 105",
+      "review_status": "high_resolution_visual_check"
     },
     {
       "chain": "DBC C-10T",
@@ -607,8 +736,12 @@
       "breaking_load_kgf": 10000,
       "source": {
         "file_message_id": 87,
-        "printed_page": 106
-      }
+        "printed_page": 107,
+        "pdf_page": 105
+      },
+      "evidence_class": "explicit_catalog_table_value",
+      "capture_method": "read printed table row on PDF page 105",
+      "review_status": "high_resolution_visual_check"
     },
     {
       "chain": "DBC C-13T",
@@ -619,8 +752,12 @@
       "breaking_load_kgf": 13000,
       "source": {
         "file_message_id": 87,
-        "printed_page": 106
-      }
+        "printed_page": 107,
+        "pdf_page": 105
+      },
+      "evidence_class": "explicit_catalog_table_value",
+      "capture_method": "read printed table row on PDF page 105",
+      "review_status": "high_resolution_visual_check"
     },
     {
       "chain": "DBC C-16S",
@@ -631,19 +768,124 @@
       "breaking_load_kgf": 16000,
       "source": {
         "file_message_id": 87,
-        "printed_page": 106
-      }
+        "printed_page": 107,
+        "pdf_page": 105
+      },
+      "evidence_class": "explicit_catalog_table_value",
+      "capture_method": "read printed table row on PDF page 105",
+      "review_status": "high_resolution_visual_check"
     }
   ],
   "user_project_values_pending_crosscheck": {
     "chain": "DBC C-13T",
     "link_count": 19,
     "pin_diameter_mm": 14.29,
-    "status": "user_supplied_not_confirmed_by_catalogue"
+    "status": "user_supplied_not_confirmed_by_catalogue",
+    "evidence_class": "user_supplied_unverified",
+    "capture_method": "project owner statement; not found in the cited C-13T catalogue row"
   },
   "limits": [
     "C-13T catalogue row does not give link count, pin diameter, or sprocket tooth count.",
     "Breaking load is not allowable working load.",
     "No C-13T sprocket drawing found in this four-file bundle."
-  ]
+  ],
+  "provenance_policy": {
+    "version": "1.0",
+    "required_fields": [
+      "evidence_class",
+      "source_file_message_id",
+      "pdf_page",
+      "printed_page_if_available",
+      "capture_method",
+      "review_status"
+    ],
+    "evidence_classes": {
+      "explicit_catalog_table_value": "Number or specification legibly printed in a manufacturer catalogue table.",
+      "explicit_catalog_dimension_callout": "Number printed next to a dimension line or leader in a manufacturer drawing; read from the label, not measured from pixels.",
+      "interpreted_from_drawing": "Interpretation of drawing geometry or symbols where no explicit numeric callout exists; never promote to confirmed manufacturer data.",
+      "measured_from_image": "Approximate pixel/scale measurement from a raster image; must include method, calibration basis and uncertainty.",
+      "user_supplied_unverified": "Value supplied by the project owner and not confirmed by the manufacturer source.",
+      "unresolved": "Unreadable, incomplete or conflicting source."
+    },
+    "rule": "Do not merge evidence classes. Explicit drawing callouts are distinct from pixel measurements. Interpreted or image-measured values remain provisional and are excluded from manufacturing-authoritative fields."
+  },
+  "page_review_summary": {
+    "YaranBook1.pdf": {
+      "message_id": 83,
+      "pages": 111,
+      "pagewise_ocr": "completed_111_pages",
+      "visual_page_scan": "completed_all_pages_contact_sheets",
+      "high_resolution_detail_pages": [
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        100,
+        101,
+        102,
+        107,
+        108
+      ],
+      "pending_detail": [
+        "fully transcribe technical table cells on PDF pages 100-102; current OCR is not sufficiently reliable for every cell",
+        "part-number and dimensional data are not printed on spare-parts picture lists on PDF pages 107-108"
+      ]
+    },
+    "selecom book 3201and hydra plusp1.pdf": {
+      "message_id": 85,
+      "pages": 50,
+      "pagewise_text_extraction": "completed_all_pages",
+      "visual_page_scan": "completed_all_pages_contact_sheets",
+      "high_resolution_detail_pages": [
+        24,
+        25,
+        26,
+        27,
+        28
+      ],
+      "pending_detail": [
+        "verify remaining installation drawings only where a new numeric manufacturing dimension is required"
+      ]
+    },
+    "10-HOME-LIFT-COMPONENTS (3).pdf": {
+      "message_id": 86,
+      "pages": 29,
+      "pagewise_text_extraction": "completed_all_pages",
+      "visual_page_scan": "completed_all_pages_contact_sheets",
+      "high_resolution_detail_pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        22,
+        23
+      ],
+      "pending_detail": [
+        "continue variant-by-variant transcription of cabinet and valve drawings where required; do not infer missing ports or interfaces"
+      ]
+    },
+    "Dongbo-Chain-DBC-General-Catalogue (1).pdf": {
+      "message_id": 87,
+      "pages": 138,
+      "pagewise_text_extraction": "completed_all_pages",
+      "visual_page_scan": "completed_all_pages_contact_sheets",
+      "high_resolution_detail_pages": [
+        105
+      ],
+      "pending_detail": [
+        "catalogue includes standard roller-chain sprocket tables on PDF pages 114-134, but these are not confirmed as compatible with escalator chain C-13T; no C-13T-specific sprocket drawing identified"
+      ]
+    }
+  }
 }
