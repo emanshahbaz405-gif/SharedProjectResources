@@ -455,7 +455,8 @@ export default {
    const j=await r.json();if(!j.ok)return json({ok:false,result:j.description||"telegram_webhook_registration_failed"},502);
    await ensureProviderWebhooks(env);
    const providerHealth=await env.UPDATES.get("provider:webhook-health");
-   return json({ok:true,result:"Telegram and provider webhook reconciliation completed",providers:providerHealth?JSON.parse(providerHealth):null});
+   const lastEvents=await Promise.all(["bale","rubika"].map(async provider=>{const value=await env.UPDATES.get("provider-webhook-last:"+provider);return value?JSON.parse(value):{provider,received:false};}));
+   return json({ok:true,result:"Telegram and provider webhook reconciliation completed",providers:providerHealth?JSON.parse(providerHealth):null,last_webhook_events:lastEvents});
   }
   if((url.pathname==="/updates"||url.pathname==="/latest-media")&&request.method==="GET"){
    const list=await env.UPDATES.list({prefix:"update:",limit:1000}),items=await Promise.all(list.keys.slice().reverse().map(async k=>JSON.parse(await env.UPDATES.get(k.name))));
