@@ -42,10 +42,13 @@ function providerParts(provider,raw){
   const doc=m.document||null;
   return {update:u,message:m,chatId:String(m.chat.id),title:m.chat.title||null,username:m.chat.username||null,messageId:String(m.message_id),file:doc?{id:doc.file_id,name:doc.file_name||null,mime:doc.mime_type||null,size:doc.file_size||null}:null};
  }
- const m=u?.new_message;
- if(!u||u.type!=="NewMessage"||!m||!u.chat_id)return null;
- const file=m.file||null;
- return {update:u,message:m,chatId:String(u.chat_id),title:null,username:null,messageId:String(m.message_id||""),file:file?{id:file.file_id,name:file.file_name||null,mime:file.mime_type||null,size:file.size||null}:null};
+ const legacyMessage=raw?.inline_message||u?.inline_message||null;
+ const m=legacyMessage||u?.new_message;
+ const chatId=u?.chat_id??m?.chat_id;
+ const isLegacy=!!legacyMessage;
+ if(!m||!chatId||(!isLegacy&&u?.type!=="NewMessage"))return null;
+ const file=m.file||m.document||null;
+ return {update:u,message:m,chatId:String(chatId),title:null,username:null,messageId:String(m.message_id||""),file:file?{id:file.file_id,name:file.file_name||file.name||null,mime:file.mime_type||null,size:file.size||file.file_size||null}:null};
 }
 async function providerGetChatTitle(provider,token,chatId){
  if(provider==="bale")return null;
@@ -273,12 +276,12 @@ export default {
     return json({ok:false,error:"invalid_json"},400);
    }
    const inner=provider==="rubika"?(body?.update||body):body;
-   const message=provider==="bale"?(inner?.channel_post||inner?.message||null):(inner?.new_message||null);
-   const file=provider==="bale"?(message?.document||null):(message?.file||null);
+   const message=provider==="bale"?(inner?.channel_post||inner?.message||null):(inner?.new_message||body?.inline_message||inner?.inline_message||null);
+   const file=provider==="bale"?(message?.document||null):(message?.file||message?.document||null);
    diag.root_keys=Object.keys(body||{}).slice(0,30);
    diag.update_type=inner?.type||null;
    diag.message_keys=message?Object.keys(message).slice(0,40):[];
-   diag.chat_id=provider==="rubika"?(inner?.chat_id==null?null:String(inner.chat_id)):(message?.chat?.id==null?null:String(message.chat.id));
+   diag.chat_id=provider==="rubika"?((inner?.chat_id??message?.chat_id)==null?null:String(inner?.chat_id??message?.chat_id)):(message?.chat?.id==null?null:String(message.chat.id));
    diag.chat_title=message?.chat?.title||null;
    diag.chat_username=message?.chat?.username||null;
    diag.message_id=message?.message_id==null?null:String(message.message_id);
