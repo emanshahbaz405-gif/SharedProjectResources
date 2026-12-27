@@ -175,6 +175,7 @@ async function ensureTelegramWebhook(env){
 export default {
  async scheduled(controller, env) {
   await ensureTelegramWebhook(env);
+  await ensureProviderWebhooks(env);
  },
  async fetch(request, env, ctx) {
   const url = new URL(request.url);
