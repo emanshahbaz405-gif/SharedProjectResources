@@ -12,6 +12,8 @@ test("provider bridge worker parses and exposes both provider webhook routes", a
   assert.match(source, /\/bale\/webhook\//);
   assert.match(source, /\/rubika\/webhook\//);
   assert.match(source, /updateBotEndpoints/);
+  assert.match(source, /raw\?\.inline_message\|\|u\?\.inline_message/);
+  assert.match(source, /inner\?\.new_message\|\|body\?\.inline_message/);
   assert.match(source, /setWebhook/);
   assert.match(source, /provider-allowed-chat:/);
   assert.match(source, /providerReprocess/);
