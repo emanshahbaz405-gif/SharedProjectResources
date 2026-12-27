@@ -96,7 +96,7 @@
 
 - Confirmed the Rubika API endpoint registration call uses `updateBotEndpoints` with `type: "ReceiveUpdate"` and the configured Worker URL. This confirms API acceptance only; Rubika does not expose a matching read-back verification in the current integration.
 - Found a payload compatibility gap: the Worker parser handled the wrapped `update.new_message` envelope but did not handle the documented legacy `inline_message` envelope for `ReceiveUpdate`. Added support for both shapes in parsing and safe webhook diagnostics.
-- Enabled Cloudflare Worker Observability, persistent invocation logs, and traces at 100% sampling for the bridge Worker so subsequent callback attempts can be inspected. Previously observability was unset, which prevented retrospective request-log inspection.
-- CI run #28 passed for commit `42f58a36ab41c1617d344d1573affa406b6025b8`.
-- Deployed Worker version 39 (`a4626478-ef68-4d7f-a61a-fb9b52d15933`) to 100% traffic; deployment `31fe9488-3183-4cba-a9ed-2f698c9eb6a9`.
+- Enabled Cloudflare Worker Observability. Persistent custom logs are enabled at 100% sampling; automatic invocation logs and traces are disabled so the secret-bearing webhook URL path is not copied into telemetry. The Worker emits only redacted provider/method/status log markers. Previously observability was unset, so the earlier message cannot be reconstructed from Cloudflare logs.
+- CI run #28 passed for commit `42f58a36ab41c1617d344d1573affa406b6025b8`; CI run #29 passed for commit `c61ea73250a1fa1ff17ba6d6e4beb2c24921672d`.
+- Deployed Worker version 39 (`a4626478-ef68-4d7f-a61a-fb9b52d15933`) to 100% traffic; deployment `31fe9488-3183-4cba-a9ed-2f698c9eb6a9`. Follow-up safe logging deployed as version 40 (`32f54db2-786a-48a6-a16e-a4886dae113e`) to 100%; deployment `cadf5c1e-bfd4-4b50-b74a-e312cd81c5ec`.
 - Real Rubika callback delivery remains unverified until a new message arrives after this deployment. Do not mark ingestion complete until `provider-webhook-last:rubika` is populated and the event shape/chat/message identifiers are confirmed.
