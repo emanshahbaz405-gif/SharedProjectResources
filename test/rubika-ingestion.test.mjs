@@ -22,8 +22,12 @@ test("accepts only secret-path webhook requests", () => {
   assert.equal(isRubikaWebhookAuthorized(new Request("https://worker.test/rubika/webhook/" + secret), "short"), false);
 });
 
-test("normalizes a Rubika NewMessage file event", () => {
+test("normalizes both direct and official receiveUpdate-wrapped Rubika file events", () => {
   const event = normalizeRubikaUpdate(update, allow);
+  const wrapped = normalizeRubikaUpdate({ update }, allow);
+  assert.equal(wrapped.provider, "rubika");
+  assert.equal(wrapped.providerChatId, "channel-1");
+  assert.equal(wrapped.providerFileId, "file-9");
   assert.equal(event.provider, "rubika");
   assert.equal(event.providerChatId, "channel-1");
   assert.equal(event.providerFileId, "file-9");
