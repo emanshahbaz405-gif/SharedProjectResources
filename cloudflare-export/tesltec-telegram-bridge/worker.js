@@ -187,7 +187,7 @@ async function ensureTelegramWebhook(env){
 
 export default {
  async scheduled(controller, env) {
-  await ensureTelegramWebhook(env);
+  try { await ensureTelegramWebhook(env); } catch (e) { console.error("telegram_webhook_reconcile_failed", String(e?.message || e).slice(0,240)); }
   await ensureProviderWebhooks(env);
  },
  async fetch(request, env, ctx) {
