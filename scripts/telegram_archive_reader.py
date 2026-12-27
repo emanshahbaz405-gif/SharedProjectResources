@@ -176,6 +176,8 @@ def github_oidc_token():
     return token
 
 def download_file(oidc_token, message_id, target, file_unique_id=None):
+    # OIDC tokens are short-lived; refresh after potentially long extraction/indexing steps.
+    oidc_token = github_oidc_token()
     params = {"message_id": message_id}
     if file_unique_id:
         params["file_unique_id"] = file_unique_id
@@ -346,6 +348,7 @@ def index_file(item, oidc_token, channel):
             segments.append(current)
     indexed_docs = []
     for segment in segments:
+        oidc_token = github_oidc_token()
         first_page = int(segment[0].get("page_number", 1))
         last_page = int(segment[-1].get("page_number", first_page))
         segment_name = item["name"]
@@ -382,6 +385,7 @@ def index_file(item, oidc_token, channel):
     item["ocr_completed"] = kind.startswith("image_ocr") or (path.suffix.lower() == ".pdf" and kind == "pdf_ocr")
 
 def acknowledge_message(oidc_token, message_id, channel):
+    oidc_token = github_oidc_token()
     response = SESSION.post(f"{BRIDGE_URL}/archive-ack",
                             headers={"Authorization": f"Bearer {oidc_token}"},
                             json={"message_id": str(message_id), "channel": channel},
