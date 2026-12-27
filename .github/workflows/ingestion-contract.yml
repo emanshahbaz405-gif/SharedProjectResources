@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "src/ingestion/**"
+      - "cloudflare-export/tesltec-telegram-bridge/**"
       - "test/**"
       - ".github/workflows/ingestion-contract.yml"
   pull_request:
