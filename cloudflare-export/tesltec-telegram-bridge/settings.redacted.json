@@ -1,0 +1,34 @@
+{
+  "compatibility_date": "2026-12-22",
+  "compatibility_flags": [],
+  "usage_model": "standard",
+  "bindings": [
+    {
+      "name": "ADMIN_SECRET",
+      "type": "secret_text"
+    },
+    {
+      "name": "DOCUMENT_API",
+      "type": "service",
+      "service": "shared-project-resources-api",
+      "environment": "production"
+    },
+    {
+      "name": "DOCUMENT_API_SECRET",
+      "type": "secret_text"
+    },
+    {
+      "name": "TELEGRAM_BOT_TOKEN",
+      "type": "secret_text"
+    },
+    {
+      "name": "TELEGRAM_WEBHOOK_SECRET",
+      "type": "secret_text"
+    },
+    {
+      "name": "UPDATES",
+      "type": "kv_namespace",
+      "namespace_id": "eab837e8dc1b4386924687766d500e26"
+    }
+  ]
+}
