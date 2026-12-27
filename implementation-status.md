@@ -21,7 +21,9 @@
 - Added project-scoped document listing, text search, and page retrieval with server-side grant checks.
 - Added GitHub Actions validation for dependency installation, syntax checks, PDF package exports, and Wrangler bundle dry-run. Latest main run succeeded: `51510859995`.
 - Cloudflare Git repository connection is configured for this repository on `main`.
-- Specified the multi-messenger architecture for Rubika, Bale, and WhatsApp Cloud API in [docs/multi-messenger-ingestion.md](docs/multi-messenger-ingestion.md). This is an implementation specification, not a deployed adapter.
+- Recovered and committed the exact source exports for both deployed Cloudflare Workers plus redacted non-secret settings under `cloudflare-export/`; no production Worker was redeployed by this export.
+- Added a provider-neutral ingestion contract with normalization, idempotency keys, byte-length validation, and SHA-256 verification; its GitHub Actions run `52127200547` completed successfully (5/5 tests).
+- Added an isolated Rubika adapter in `src/ingestion/rubika.js`: secret-path webhook authorization helper, `NewMessage` attachment normalization, explicit chat allowlist, official `getFile` call, HTTPS download-host allowlist, bounded download reads, size validation, and SHA-256 verification. CI run `52128942065` executed the expanded test command successfully; final run conclusion is being checked.
 
 ## Remaining integration work
 
@@ -30,10 +32,11 @@
 - OCR for future scanned/image-only PDFs is not implemented. This uploaded PDF has text on all 29 pages, so OCR was not needed for this document.
 - R2 binary archival remains optional and is not required for the current searchable-text workflow.
 - Hydronic MINI 80x5's exact pressure-port location/connector and native STEP/IGES geometry remain unresolved; request the manufacturer's current drawing or written confirmation before creating a pipe route or treating the reconstruction as manufacturing CAD.
-- **Multi-messenger implementation is not deployed.** The current public repository contains architecture/status documentation but not the complete source for the deployed Bridge Worker or Document API. Recover and commit the exact deployed source before adding provider webhook routes.
+- **Rubika adapter is implemented as an isolated, tested module only; no Rubika webhook route is deployed or active.** The recovered Worker sources are archived in GitHub, but production integration still requires a reviewed route in the correct deployed Worker/API source and a controlled deployment.
 - Create and configure Rubika and Bale bots; obtain their tokens directly in Cloudflare Worker secrets. Validate channel/group attachment delivery and real file-size limits.
 - Complete Meta WhatsApp Business onboarding, phone-number registration, permissions, webhook subscription, and access-token setup before testing inbound media.
-- Implement and test each provider adapter independently; verify signatures/secret validation, duplicate delivery, download refresh, SHA-256, idempotency, D1 grants, and failure reporting.
+- For Rubika, obtain bot token and approved chat/channel IDs directly in Cloudflare secrets/config; confirm bot membership and real attachment delivery. Capture the official `getFile` hostname from a real response and add it to the allowlist. Then wire the isolated module into the recovered Worker/API source, add replay/idempotency and D1 integration, and run a real file end-to-end test before activation.
+- Implement Bale and WhatsApp adapters independently; verify provider authentication, duplicate delivery, download refresh, SHA-256, idempotency, D1 grants, and failure reporting.
 - WhatsApp's initial supported workflow is an inbound business-number conversation; do not assume public-channel or group support without explicit eligibility for Meta Groups API.
 
 ## Deployment safety
