@@ -90,3 +90,13 @@
 - Bridge Worker latest deployment: `4fa818fa-5df8-491e-8f4f-2d6a13a3acc2`.
 - The setup page button now reads «بررسی اتصال و ثبت پیام‌رسان‌ها» and calls the existing admin-protected `/register` route; that route reconciles Telegram, Bale, and Rubika without returning webhook secrets.
 - Provider secret bindings have been rotated; the old secret-bearing KV marker URLs have been replaced with a non-secret pending marker. Final webhook re-registration remains pending until this admin action runs or the next confirmed scheduled execution.
+
+
+## Rubika webhook route investigation — 2026-12-27
+
+- Confirmed the Rubika API endpoint registration call uses `updateBotEndpoints` with `type: "ReceiveUpdate"` and the configured Worker URL. This confirms API acceptance only; Rubika does not expose a matching read-back verification in the current integration.
+- Found a payload compatibility gap: the Worker parser handled the wrapped `update.new_message` envelope but did not handle the documented legacy `inline_message` envelope for `ReceiveUpdate`. Added support for both shapes in parsing and safe webhook diagnostics.
+- Enabled Cloudflare Worker Observability, persistent invocation logs, and traces at 100% sampling for the bridge Worker so subsequent callback attempts can be inspected. Previously observability was unset, which prevented retrospective request-log inspection.
+- CI run #28 passed for commit `42f58a36ab41c1617d344d1573affa406b6025b8`.
+- Deployed Worker version 39 (`a4626478-ef68-4d7f-a61a-fb9b52d15933`) to 100% traffic; deployment `31fe9488-3183-4cba-a9ed-2f698c9eb6a9`.
+- Real Rubika callback delivery remains unverified until a new message arrives after this deployment. Do not mark ingestion complete until `provider-webhook-last:rubika` is populated and the event shape/chat/message identifiers are confirmed.
