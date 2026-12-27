@@ -191,7 +191,7 @@ export default {
    let body;try{body=JSON.parse(raw)}catch{return json({ok:false,error:"invalid_json"},400)}
    const mid=String(body.source_message_id||"");
    const list=await env.UPDATES.list({prefix:"update:",limit:1000});let trusted=false;
-   for(const k of list.keys){const item=JSON.parse(await env.UPDATES.get(k.name));if(String(item.message?.message_id)===mid&&item.message?.chat?.username==="SiteResourcesilianalif"&&(item.message?.document?.file_id||item.message?.media?.length||item.message?.photos?.length)){trusted=true;break}}
+   for(const k of list.keys){const item=JSON.parse(await env.UPDATES.get(k.name));if(String(item.message?.message_id)===mid&&item.message?.chat?.username==="SiteResourcesilianalif"){trusted=true;break}}
    if(!trusted||body.source_channel!=="SiteResourcesilianalif")return json({ok:false,error:"source_message_not_in_allowed_channel"},403);
    const response=await env.DOCUMENT_API.fetch(new Request("https://document-api.internal/internal/telegram/archive-index",{method:"POST",headers:{"authorization":"Bearer "+env.DOCUMENT_API_SECRET,"content-type":"application/json"},body:JSON.stringify(body)}));
    const responseText=await response.text();let result;try{result=JSON.parse(responseText)}catch{result={error:responseText.slice(0,400)}}
