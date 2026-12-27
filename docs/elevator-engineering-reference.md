@@ -156,3 +156,12 @@ The same catalogue lists other escalator-chain families: H, N, and A (axle type)
 ## Machine-readable companion
 
 See `data/elevator-reference.json` for the structured dimensions and source page references. The JSON deliberately preserves unknowns as `null` and includes provenance/status fields.
+
+
+## Evidence provenance update (2026-12-27)
+
+The dimensional records in the machine-readable library now carry explicit evidence classes. Values read from printed dimension leaders are tagged `explicit_catalog_dimension_callout`; values read from printed tables are tagged `explicit_catalog_table_value`. No value measured from image pixels has been promoted into manufacturer-authoritative dimensions. The Yaran technical tables on PDF pages 100–102 remain pending cell-by-cell transcription, and spare-part plates on pages 107–108 are not treated as dimensioned part drawings.
+
+The full page-coverage log, source-page mapping, reviewed drawing findings and outstanding items are in [Catalog page-by-page review log](catalog-page-review-log.md).
+
+**Source-page correction:** the Dongbo escalator-chain table is PDF page 105, printed page 107. The C-13T row gives pitch 68.4 mm, roller diameter 32 mm, inner width 21 mm and breaking load 13,000 kgf; it does not give link count, pin diameter or C-13T sprocket geometry. The 19-link and 14.29 mm pin values remain project-supplied and unverified.
