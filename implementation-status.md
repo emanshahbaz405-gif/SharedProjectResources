@@ -57,3 +57,16 @@
 - The three new provider-forward tests passed locally with Node's test runner.
 - This is source preparation only: the API and bridge Worker have not yet been deployed with the new route; Bale and Rubika webhooks are not yet active.
 - Production activation still requires the Worker webhook handlers, channel-ID allowlists, Rubika's real `getFile` download hostname verification, live file delivery, and D1 read-back verification. Do not treat either provider as operational until those checks pass.
+
+
+## Multi-messenger production rollout (2026-12-27, latest)
+
+- Updated the Rubika adapter to accept the official `receiveUpdate` webhook envelope (`{ update: ... }`); added a regression test.
+- Added additive Bale and Rubika webhook routes to `cloudflare-export/tesltec-telegram-bridge/worker.js`. Telegram webhook route and scheduled reconciliation remain intact.
+- Provider updates are retained in KV; chat allowlisting is enforced before PDF download. The expected channel identity is checked against the supplied channel name/username. Unmatched chats remain pending for admin approval.
+- Bale PDF downloads are restricted to HTTPS on `tapi.bale.ai`; Rubika download URLs require an exact host allowlist captured from `getFile` and approved before download.
+- PDF-only forwarding calls the source-aware `POST /internal/ingest` API route. The API stores `bale` or `rubika` as `documents.source` and deduplicates by source/chat/message/file identifiers. Existing Telegram endpoints retain their previous behavior.
+- CI run #15 passed, including adapter tests, Worker syntax/source checks, and API source contract checks.
+- Production API Worker `shared-project-resources-api` deployed successfully (version `c7930ae4-d111-483d-a05c-6481e2a2528a`).
+- Production bridge Worker `tesltec-telegram-bridge` deployed successfully (version `2cc86e10-623f-428f-8a8d-3d4565d0572f`). Required secret bindings, service binding, and KV binding were preserved. A stray plain-text binding with a misspelled Bale secret name was removed.
+- The bridge has a five-minute Cron trigger. Provider webhook registration and backlog capture are performed by its next scheduled reconciliation. At the time of this status update, the provider registration markers had not yet appeared in KV; do not mark live ingestion complete until registration, real delivery, and D1 read-back are verified.
