@@ -42511,12 +42511,12 @@ async function ingestArchiveEntry(body, env) {
   return { document_id: docId, filename, bytes: byteSize, pages: pages.length, chunks: parts.length, status, reindexed: !!prior, projects_granted: ["ilianalift", "tesltec"], original_retained_in: "Telegram channel" };
 }
 __name(ingestArchiveEntry, "ingestArchiveEntry");
-async function ingest(request, env) {
+async function ingest(request, env, source = "telegram") {
   const filename = decodeURIComponent(request.headers.get("x-file-name") || "telegram-document.pdf").slice(0, 240);
-  const channel = request.headers.get("x-telegram-channel") || null;
-  const messageId = request.headers.get("x-telegram-message-id") || null;
-  const uniqueId = request.headers.get("x-telegram-file-unique-id") || null;
-  const prior = await env.DB.prepare("SELECT document_id,status FROM documents WHERE source='telegram' AND ((? IS NOT NULL AND source_channel=? AND source_message_id=?) OR (? IS NOT NULL AND source_file_unique_id=?)) LIMIT 1").bind(messageId, channel, messageId, uniqueId, uniqueId).first();
+  const channel = request.headers.get("x-source-channel") || request.headers.get("x-telegram-channel") || null;
+  const messageId = request.headers.get("x-source-message-id") || request.headers.get("x-telegram-message-id") || null;
+  const uniqueId = request.headers.get("x-source-file-unique-id") || request.headers.get("x-telegram-file-unique-id") || null;
+  const prior = await env.DB.prepare("SELECT document_id,status FROM documents WHERE source=? AND ((? IS NOT NULL AND source_channel=? AND source_message_id=?) OR (? IS NOT NULL AND source_file_unique_id=?)) LIMIT 1").bind(source, messageId, channel, messageId, uniqueId, uniqueId).first();
   if (prior) return { document_id: prior.document_id, status: prior.status, duplicate: true };
   const bytes = new Uint8Array(await request.arrayBuffer()), limit = Number(env.MAX_PDF_BYTES || 20971520);
   const byteSize = bytes.byteLength;
@@ -42527,12 +42527,12 @@ async function ingest(request, env) {
   const docId = uuid(), pages = texts.map((t2, i2) => ({ n: i2 + 1, text: String(t2 || "").slice(0, 2e5) })), parts = [];
   for (const page of pages) for (const content of chunksOf(page.text)) parts.push({ page: page.n, content });
   const hasText = pages.some((p2) => p2.text.trim().length > 0), status = hasText ? "indexed" : "ocr_pending", stmts = [];
-  stmts.push(env.DB.prepare("INSERT INTO documents (document_id,source,source_channel,source_message_id,source_file_unique_id,original_filename,mime_type,byte_size,sha256,status,page_count) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(docId, "telegram", channel, messageId, uniqueId, filename, "application/pdf", byteSize, contentHash, status, pages.length));
+  stmts.push(env.DB.prepare("INSERT INTO documents (document_id,source,source_channel,source_message_id,source_file_unique_id,original_filename,mime_type,byte_size,sha256,status,page_count) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(docId, source, channel, messageId, uniqueId, filename, "application/pdf", byteSize, contentHash, status, pages.length));
   for (const p2 of pages) stmts.push(env.DB.prepare("INSERT INTO document_pages (document_id,page_number,text_content,extraction_method) VALUES (?,?,?,?)").bind(docId, p2.n, p2.text, hasText ? "text" : "ocr_pending"));
   for (let i2 = 0; i2 < parts.length; i2++) stmts.push(env.DB.prepare("INSERT INTO document_chunks (chunk_id,document_id,page_start,page_end,chunk_index,content,content_hash) VALUES (?,?,?,?,?,?,?)").bind(uuid(), docId, parts[i2].page, parts[i2].page, i2, parts[i2].content, await hash(parts[i2].content)));
   const grants = ["ilianalift", "tesltec"];
   for (const pid of grants) stmts.push(env.DB.prepare("INSERT OR IGNORE INTO project_document_grants (project_id,document_id,granted_by) VALUES (?,?, 'channel-policy')").bind(pid, docId));
-  stmts.push(env.DB.prepare("INSERT INTO ingestion_events (event_id,document_id,event_type,details_json) VALUES (?,?,?,?)").bind(uuid(), docId, "telegram_pdf_indexed", JSON.stringify({ pages: pages.length, chunks: parts.length, bytes: byteSize })));
+  stmts.push(env.DB.prepare("INSERT INTO ingestion_events (event_id,document_id,event_type,details_json) VALUES (?,?,?,?)").bind(uuid(), docId, source + "_pdf_indexed", JSON.stringify({ provider: source, pages: pages.length, chunks: parts.length, bytes: byteSize })));
   await env.DB.batch(stmts);
   return { document_id: docId, filename, bytes: byteSize, pages: pages.length, chunks: parts.length, status, projects_granted: grants, original_retained_in: "Telegram channel" };
 }
@@ -42556,6 +42556,17 @@ var index_default = { async fetch(request, env) {
       return json({ ok: true, document: await ingestArchiveEntry(body, env) }, 201);
     } catch (e2) {
       return json({ ok: false, error: e2.message || "archive_index_failed" }, 422);
+    }
+  }
+  if (request.method === "POST" && u2.pathname === "/internal/ingest") {
+    if (!isAdmin(request, env)) return json({ ok: false, error: "unauthorized" }, 401);
+    const provider = request.headers.get("x-source-provider") || "";
+    if (!["bale", "rubika"].includes(provider)) return json({ ok: false, error: "unsupported_source_provider" }, 400);
+    if ((request.headers.get("content-type") || "").split(";")[0] !== "application/pdf") return json({ ok: false, error: "application_pdf_required" }, 415);
+    try {
+      return json({ ok: true, document: await ingest(request, env, provider) }, 201);
+    } catch (e2) {
+      return json({ ok: false, error: e2.message || "ingestion_failed" }, 422);
     }
   }
   if (request.method === "POST" && u2.pathname === "/internal/telegram/ingest") {
@@ -42601,4 +42612,3 @@ unpdf/dist/index.mjs:
   *)
 */
 //# sourceMappingURL=index.js.map
-
