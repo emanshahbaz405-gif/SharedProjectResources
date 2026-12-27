@@ -152,7 +152,7 @@ async function ensureProviderWebhooks(env){
     await providerApi("bale",env.BALE_BOT_TOKEN,"setWebhook",{url,allowed_updates:["channel_post","message"],drop_pending_updates:false});
     await env.UPDATES.put(markerKey,JSON.stringify({registered_at:new Date().toISOString(),url:markerUrl,backlog_captured:saved?.backlog_captured??updates.length}),{expirationTtl:31536000});
    }
-   status.bale={ok:true,registered:true};
+   status.bale={ok:true,registration_marker_present:true};
   }catch(e){status.bale={ok:false,error:String(e?.message||e).slice(0,240)};}
  }
  if(env.RUBIKA_BOT_TOKEN&&env.RUBIKA_WEBHOOK_SECRET){
@@ -171,10 +171,30 @@ async function ensureProviderWebhooks(env){
     await providerApi("rubika",env.RUBIKA_BOT_TOKEN,"updateBotEndpoints",{url,type:"ReceiveUpdate"});
     await env.UPDATES.put(markerKey,JSON.stringify({registered_at:new Date().toISOString(),url:markerUrl,backlog_captured:saved?.backlog_captured??updates.length,next_offset_id:saved?.next_offset_id??nextOffset}),{expirationTtl:31536000});
    }
-   status.rubika={ok:true,registered:true};
+   status.rubika={ok:true,registration_marker_present:true};
   }catch(e){status.rubika={ok:false,error:String(e?.message||e).slice(0,240)};}
  }
  await env.UPDATES.put("provider:webhook-health",JSON.stringify({checked_at:new Date().toISOString(),...status}),{expirationTtl:2592000});
+}
+
+async function verifyProviderWebhooks(env){
+ const base="https://tesltec-telegram-bridge.ilia-ghasemipor.workers.dev";
+ const checks={};
+ if(env.BALE_BOT_TOKEN&&env.BALE_WEBHOOK_SECRET){
+  try{
+   const expected=base+"/bale/webhook/"+encodeURIComponent(env.BALE_WEBHOOK_SECRET);
+   const info=await providerApi("bale",env.BALE_BOT_TOKEN,"getWebhookInfo",{});
+   checks.bale={api_reachable:true,webhook_url_matches:info?.url===expected,pending_update_count:Number(info?.pending_update_count||0),last_error_present:!!info?.last_error_message};
+  }catch(e){checks.bale={api_reachable:false,error:String(e?.message||e).slice(0,180)};}
+ }
+ if(env.RUBIKA_BOT_TOKEN&&env.RUBIKA_WEBHOOK_SECRET){
+  try{
+   const url=base+"/rubika/webhook/"+encodeURIComponent(env.RUBIKA_WEBHOOK_SECRET);
+   await providerApi("rubika",env.RUBIKA_BOT_TOKEN,"updateBotEndpoints",{url,type:"ReceiveUpdate"});
+   checks.rubika={api_reachable:true,endpoint_registration_accepted:true,delivery_verified:false};
+  }catch(e){checks.rubika={api_reachable:false,endpoint_registration_accepted:false,error:String(e?.message||e).slice(0,180),delivery_verified:false};}
+ }
+ return checks;
 }
 
 async function ensureTelegramWebhook(env){
@@ -454,9 +474,10 @@ export default {
    const r=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/setWebhook",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({url:url.origin+"/telegram/webhook",secret_token:env.TELEGRAM_WEBHOOK_SECRET,allowed_updates:["channel_post","edited_channel_post"],drop_pending_updates:false})});
    const j=await r.json();if(!j.ok)return json({ok:false,result:j.description||"telegram_webhook_registration_failed"},502);
    await ensureProviderWebhooks(env);
+   const providerVerification=await verifyProviderWebhooks(env);
    const providerHealth=await env.UPDATES.get("provider:webhook-health");
    const lastEvents=await Promise.all(["bale","rubika"].map(async provider=>{const value=await env.UPDATES.get("provider-webhook-last:"+provider);return value?JSON.parse(value):{provider,received:false};}));
-   return json({ok:true,result:"Telegram and provider webhook reconciliation completed",providers:providerHealth?JSON.parse(providerHealth):null,last_webhook_events:lastEvents});
+   return json({ok:true,result:"Telegram and provider webhook reconciliation completed",providers:providerHealth?JSON.parse(providerHealth):null,provider_verification:providerVerification,last_webhook_events:lastEvents});
   }
   if((url.pathname==="/updates"||url.pathname==="/latest-media")&&request.method==="GET"){
    const list=await env.UPDATES.list({prefix:"update:",limit:1000}),items=await Promise.all(list.keys.slice().reverse().map(async k=>JSON.parse(await env.UPDATES.get(k.name))));
