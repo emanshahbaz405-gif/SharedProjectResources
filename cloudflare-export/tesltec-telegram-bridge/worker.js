@@ -19,6 +19,140 @@ async function verifyArchiveRunner(request){
  }catch{return null;}
 }
 
+
+function providerSafeEqual(a,b){
+ const x=new TextEncoder().encode(String(a)),y=new TextEncoder().encode(String(b));let d=x.length^y.length;
+ for(let i=0;i<Math.max(x.length,y.length);i++)d|=(x[i]||0)^(y[i]||0);
+ return d===0;
+}
+function providerCanonical(v){return String(v||"").toLowerCase().replace(/[^a-z0-9]/g,"");}
+async function providerApi(provider,token,method,payload={}){
+ const base=provider==="bale"?"https://tapi.bale.ai/bot"+encodeURIComponent(token)+"/":"https://botapi.rubika.ir/v3/"+encodeURIComponent(token)+"/";
+ const r=await fetch(base+method,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
+ const j=await r.json().catch(()=>({}));
+ if(!r.ok)throw new Error(provider+"_"+method+"_http_"+r.status);
+ if(provider==="bale"?!j.ok:j.status!=="OK")throw new Error(provider+"_"+method+"_failed");
+ return provider==="bale"?j.result:j.data;
+}
+function providerParts(provider,raw){
+ const u=provider==="rubika"?(raw?.update||raw):raw;
+ if(provider==="bale"){
+  const m=u?.channel_post||u?.message;
+  if(!m?.chat||m.message_id==null)return null;
+  const doc=m.document||null;
+  return {update:u,message:m,chatId:String(m.chat.id),title:m.chat.title||null,username:m.chat.username||null,messageId:String(m.message_id),file:doc?{id:doc.file_id,name:doc.file_name||null,mime:doc.mime_type||null,size:doc.file_size||null}:null};
+ }
+ const m=u?.new_message;
+ if(!u||u.type!=="NewMessage"||!m||!u.chat_id)return null;
+ const file=m.file||null;
+ return {update:u,message:m,chatId:String(u.chat_id),title:null,username:null,messageId:String(m.message_id||""),file:file?{id:file.file_id,name:file.file_name||null,mime:file.mime_type||null,size:file.size||null}:null};
+}
+async function providerGetChatTitle(provider,token,chatId){
+ if(provider==="bale")return null;
+ try{const data=await providerApi("rubika",token,"getChat",{chat_id:chatId});const c=data?.chat||data;return {title:c?.title||c?.name||null,username:c?.username||null};}catch{return null;}
+}
+async function providerProcessEvent(provider,parts,env){
+ const p=parts,baseKey=["provider-done",provider,p.chatId,p.messageId,p.file?.id||"no-file"].join(":");
+ if(await env.UPDATES.get(baseKey))return {status:"duplicate"};
+ if(!p.file?.id)return {status:"no_file"};
+ const isPdf=(p.file.mime||"").toLowerCase()==="application/pdf"||String(p.file.name||"").toLowerCase().endsWith(".pdf");
+ if(!isPdf)return {status:"ignored_non_pdf"};
+ if(Number(p.file.size||0)>20*1024*1024)throw new Error("pdf_exceeds_20_mib");
+ let downloadUrl;
+ if(provider==="bale"){
+  const meta=await providerApi("bale",env.BALE_BOT_TOKEN,"getFile",{file_id:p.file.id});
+  if(!meta?.file_path)throw new Error("bale_getfile_path_missing");
+  const path=String(meta.file_path).replace(/^\/+/,"").split("/").map(encodeURIComponent).join("/");
+  downloadUrl="https://tapi.bale.ai/file/bot"+encodeURIComponent(env.BALE_BOT_TOKEN)+"/"+path;
+ }else{
+  const meta=await providerApi("rubika",env.RUBIKA_BOT_TOKEN,"getFile",{file_id:p.file.id});
+  downloadUrl=meta?.download_url;
+  if(typeof downloadUrl!=="string")throw new Error("rubika_download_url_missing");
+  const parsed=new URL(downloadUrl);
+  const allowRaw=await env.UPDATES.get("provider-download-hosts:rubika");
+  const hosts=allowRaw?JSON.parse(allowRaw):[];
+  if(!Array.isArray(hosts)||!hosts.includes(parsed.hostname.toLowerCase())){
+   await env.UPDATES.put("provider-host-pending:"+parsed.hostname.toLowerCase(),JSON.stringify({provider,host:parsed.hostname.toLowerCase(),seen_at:new Date().toISOString(),chat_id:p.chatId,message_id:p.messageId}),{expirationTtl:2592000});
+   return {status:"download_host_approval_required",host:parsed.hostname.toLowerCase()};
+  }
+ }
+ const parsedUrl=new URL(downloadUrl);
+ const allowedHost=provider==="bale"?"tapi.bale.ai":null;
+ if(parsedUrl.protocol!=="https:"||parsedUrl.username||parsedUrl.password||(parsedUrl.port&&parsedUrl.port!=="443")||(allowedHost&&parsedUrl.hostname!==allowedHost))throw new Error("provider_download_url_not_allowed");
+ const file=await fetch(downloadUrl,{method:"GET",redirect:"error"});
+ if(!file.ok)throw new Error(provider+"_download_http_"+file.status);
+ const declared=Number(file.headers.get("content-length"));
+ if(Number.isFinite(declared)&&declared>20*1024*1024)throw new Error("pdf_exceeds_20_mib");
+ const bytes=new Uint8Array(await file.arrayBuffer());
+ if(!bytes.length||bytes.length>20*1024*1024)throw new Error("pdf_size_out_of_range");
+ if(bytes[0]!==37||bytes[1]!==80||bytes[2]!==68||bytes[3]!==70||bytes[4]!==45)throw new Error("downloaded_file_not_pdf");
+ if(!env.DOCUMENT_API||typeof env.DOCUMENT_API.fetch!=="function"||!env.DOCUMENT_API_SECRET)throw new Error("document_api_binding_or_secret_missing");
+ const req=new Request("https://document-api.internal/internal/ingest",{method:"POST",headers:{
+  authorization:"Bearer "+env.DOCUMENT_API_SECRET,"content-type":"application/pdf",
+  "x-source-provider":provider,"x-source-channel":p.chatId,"x-source-message-id":p.messageId,
+  "x-source-file-unique-id":p.file.id,"x-file-name":encodeURIComponent(p.file.name||provider+"-document.pdf")
+ },body:bytes});
+ const response=await env.DOCUMENT_API.fetch(req),raw=await response.text();let result;
+ try{result=JSON.parse(raw)}catch{result={error:raw.slice(0,300)}}
+ if(!response.ok||!result.ok)throw new Error("document_api_ingest_failed:"+response.status+":"+String(result.error||"unknown").slice(0,200));
+ await env.UPDATES.put(baseKey,JSON.stringify({status:"success",provider,chat_id:p.chatId,message_id:p.messageId,file_id:p.file.id,ingested_at:new Date().toISOString(),result}),{expirationTtl:7776000});
+ return {status:"success",result};
+}
+async function providerCapture(provider,raw,env){
+ const p=providerParts(provider,raw);
+ if(!p||!p.chatId||!p.messageId)return {status:"ignored_invalid_update"};
+ const key="provider-event:"+provider+":"+encodeURIComponent(p.chatId)+":"+encodeURIComponent(p.messageId)+":"+encodeURIComponent(p.file?.id||"none");
+ const record={provider,received_at:new Date().toISOString(),chat_id:p.chatId,title:p.title,username:p.username,message_id:p.messageId,file:p.file,raw};
+ await env.UPDATES.put(key,JSON.stringify(record),{expirationTtl:2592000});
+ let titleInfo=null;
+ const token=provider==="bale"?env.BALE_BOT_TOKEN:env.RUBIKA_BOT_TOKEN;
+ if(!p.title&&!p.username)titleInfo=await providerGetChatTitle(provider,token,p.chatId);
+ const title=p.title||titleInfo?.title,username=p.username||titleInfo?.username;
+ const expected=providerCanonical("Site Resources IlianaLift.ir");
+ const matches=[title,username].some(v=>providerCanonical(v)===expected);
+ const allowKey="provider-allowed-chat:"+provider+":"+p.chatId;
+ if(matches)await env.UPDATES.put(allowKey,JSON.stringify({provider,chat_id:p.chatId,approved_by:"verified_channel_identity",approved_at:new Date().toISOString(),title,username}),{expirationTtl:31536000});
+ const allowed=!!(await env.UPDATES.get(allowKey));
+ if(!allowed){
+  await env.UPDATES.put("provider-pending-chat:"+provider+":"+p.chatId,JSON.stringify({provider,chat_id:p.chatId,title,username,last_message_id:p.messageId,seen_at:new Date().toISOString()}),{expirationTtl:2592000});
+  return {status:"chat_approval_required",chat_id:p.chatId,title,username};
+ }
+ const result=await providerProcessEvent(provider,p,env);
+ await env.UPDATES.put(key,JSON.stringify({...record,status:result.status,result,processed_at:new Date().toISOString()}),{expirationTtl:2592000});
+ return result;
+}
+async function ensureProviderWebhooks(env){
+ const base="https://tesltec-telegram-bridge.ilia-ghasemipor.workers.dev";
+ const status={};
+ if(env.BALE_BOT_TOKEN&&env.BALE_WEBHOOK_SECRET){
+  try{
+   if(!(await env.UPDATES.get("provider:webhook:bale"))){
+    const pending=await providerApi("bale",env.BALE_BOT_TOKEN,"getUpdates",{limit:100});
+    const updates=Array.isArray(pending)?pending:[];
+    for(const u of updates)await providerCapture("bale",u,env);
+    const url=base+"/bale/webhook/"+encodeURIComponent(env.BALE_WEBHOOK_SECRET);
+    await providerApi("bale",env.BALE_BOT_TOKEN,"setWebhook",{url,allowed_updates:["channel_post","message"],drop_pending_updates:false});
+    await env.UPDATES.put("provider:webhook:bale",JSON.stringify({registered_at:new Date().toISOString(),url,backlog_captured:updates.length}),{expirationTtl:31536000});
+   }
+   status.bale={ok:true,registered:true};
+  }catch(e){status.bale={ok:false,error:String(e?.message||e).slice(0,240)};}
+ }
+ if(env.RUBIKA_BOT_TOKEN&&env.RUBIKA_WEBHOOK_SECRET){
+  try{
+   if(!(await env.UPDATES.get("provider:webhook:rubika"))){
+    const pending=await providerApi("rubika",env.RUBIKA_BOT_TOKEN,"getUpdates",{limit:100});
+    const updates=Array.isArray(pending?.updates)?pending.updates:[];
+    for(const u of updates)await providerCapture("rubika",u,env);
+    const url=base+"/rubika/webhook/"+encodeURIComponent(env.RUBIKA_WEBHOOK_SECRET);
+    await providerApi("rubika",env.RUBIKA_BOT_TOKEN,"updateBotEndpoints",{url,type:"ReceiveUpdate"});
+    await env.UPDATES.put("provider:webhook:rubika",JSON.stringify({registered_at:new Date().toISOString(),url,backlog_captured:updates.length,next_offset_id:pending?.next_offset_id||null}),{expirationTtl:31536000});
+   }
+   status.rubika={ok:true,registered:true};
+  }catch(e){status.rubika={ok:false,error:String(e?.message||e).slice(0,240)};}
+ }
+ await env.UPDATES.put("provider:webhook-health",JSON.stringify({checked_at:new Date().toISOString(),...status}),{expirationTtl:2592000});
+}
+
 async function ensureTelegramWebhook(env){
  const webhookUrl="https://tesltec-telegram-bridge.ilia-ghasemipor.workers.dev/telegram/webhook";
  const requiredUpdates=["channel_post","edited_channel_post"];
@@ -77,6 +211,42 @@ export default {
    const html='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tesltec Telegram Bridge</title><main style="font:16px system-ui;max-width:560px;margin:32px auto;padding:20px"><h2>Tesltec Telegram Bridge</h2><p>کلید مدیریتی Cloudflare را وارد کنید.</p><input id="k" type="password" placeholder="ADMIN_SECRET" style="box-sizing:border-box;width:100%;padding:12px"><p><button id="r">بررسی اتصال تلگرام</button> <button id="m">نمایش آخرین تصویر</button></p><pre id="o" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><p><a id="a" target="_blank" rel="noopener" style="display:none">بازکردن تصویر</a></p><img id="p" style="display:none;max-width:100%;height:auto"></main><script>const k=()=>document.getElementById("k").value,o=document.getElementById("o");document.getElementById("r").onclick=async()=>{o.textContent="در حال بررسی...";try{let r=await fetch("/register",{method:"POST",headers:{Authorization:"Bearer "+k()}});o.textContent=JSON.stringify(await r.json(),null,2)}catch(e){o.textContent=e.message}};document.getElementById("m").onclick=async()=>{o.textContent="در حال جست‌وجو...";try{let r=await fetch("/latest-media",{headers:{Authorization:"Bearer "+k()}}),j=await r.json();o.textContent=JSON.stringify(j,null,2);if(j.media_url){let p=document.getElementById("p"),a=document.getElementById("a");p.src=j.media_url;p.style.display="block";a.href=j.media_url;a.style.display="inline"}}catch(e){o.textContent=e.message}};</script>';
    return new Response(html,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"}});
   }
+
+  if((url.pathname.startsWith("/bale/webhook/")||url.pathname.startsWith("/rubika/webhook/"))&&request.method==="POST"){
+   const provider=url.pathname.startsWith("/bale/")?"bale":"rubika";
+   const expected=provider==="bale"?env.BALE_WEBHOOK_SECRET:env.RUBIKA_WEBHOOK_SECRET;
+   const supplied=decodeURIComponent(url.pathname.slice(("/"+provider+"/webhook/").length));
+   if(!expected||expected.length<32||supplied.length<32||!providerSafeEqual(supplied,expected))return json({ok:false},401);
+   let body;try{body=await request.json()}catch{return json({ok:false,error:"invalid_json"},400)}
+   try{const result=await providerCapture(provider,body,env);return json({ok:true,provider,result});}
+   catch(e){console.error("provider_webhook_failed",provider,String(e?.message||e));return json({ok:false,error:String(e?.message||e).slice(0,240)},200);}
+  }
+  if(url.pathname==="/providers/status"&&request.method==="GET"){
+   if(!authorized)return json({ok:false,error:"unauthorized"},401);
+   const saved=await env.UPDATES.get("provider:webhook-health");
+   const keys=await env.UPDATES.list({prefix:"provider-pending-chat:",limit:100});
+   const hosts=await env.UPDATES.list({prefix:"provider-host-pending:",limit:100});
+   return json({ok:true,webhooks:saved?JSON.parse(saved):null,pending_chats:await Promise.all(keys.keys.map(async k=>JSON.parse(await env.UPDATES.get(k.name)))),pending_download_hosts:await Promise.all(hosts.keys.map(async k=>JSON.parse(await env.UPDATES.get(k.name))))});
+  }
+  if(url.pathname==="/providers/allow-chat"&&request.method==="POST"){
+   if(!authorized)return json({ok:false,error:"unauthorized"},401);
+   let body;try{body=await request.json()}catch{return json({ok:false,error:"invalid_json"},400)}
+   const provider=String(body.provider||""),chatId=String(body.chat_id||"");
+   if(!["bale","rubika"].includes(provider)||!chatId)return json({ok:false,error:"invalid_provider_or_chat_id"},400);
+   await env.UPDATES.put("provider-allowed-chat:"+provider+":"+chatId,JSON.stringify({provider,chat_id:chatId,approved_by:"admin",approved_at:new Date().toISOString()}),{expirationTtl:31536000});
+   return json({ok:true,provider,chat_id:chatId,approved:true});
+  }
+  if(url.pathname==="/providers/allow-download-host"&&request.method==="POST"){
+   if(!authorized)return json({ok:false,error:"unauthorized"},401);
+   let body;try{body=await request.json()}catch{return json({ok:false,error:"invalid_json"},400)}
+   const host=String(body.host||"").toLowerCase(),provider=String(body.provider||"");
+   if(provider!=="rubika"||!/^([a-z0-9-]+\.)*[a-z0-9-]+$/.test(host))return json({ok:false,error:"invalid_provider_or_host"},400);
+   const current=JSON.parse(await env.UPDATES.get("provider-download-hosts:rubika")||"[]");
+   if(!current.includes(host))current.push(host);
+   await env.UPDATES.put("provider-download-hosts:rubika",JSON.stringify(current),{expirationTtl:31536000});
+   return json({ok:true,provider,allowed_host:host});
+  }
+
   if(url.pathname==="/health"&&request.method==="GET")return json({ok:true,service:"Tesltec Telegram Bridge",image_proxy:true});
   if(url.pathname==="/ingestion-status"&&request.method==="GET"){
    if(!authorized)return json({ok:false,error:"unauthorized"},401);
