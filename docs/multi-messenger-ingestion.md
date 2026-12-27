@@ -84,6 +84,16 @@ Official reference: https://rubika.ir/botapi
 
 Official reference: https://docs.bale.ai/
 
+### Bale
+
+- Added an isolated adapter at `src/ingestion/bale.js`; it accepts Bale-style `message` and `channel_post` updates, supports document/photo/video/audio/voice/animation file metadata, and enforces an explicit chat allowlist.
+- The adapter uses `getFile` to resolve `file_path`, then downloads from the HTTPS Bale file endpoint on the exact `tapi.bale.ai` host. Downloads are bounded and checked against declared size before SHA-256 verification.
+- Configure `BALE_BOT_TOKEN` and a separate high-entropy `BALE_WEBHOOK_SECRET` as Worker secrets. The intended endpoint path is `/bale/webhook/<secret>`; no provider-signed webhook header is assumed.
+- The actual channel update payload, file download limit, and successful file response still require a live controlled test with this bot. Do not treat adapter unit tests as proof of production connectivity or real channel delivery.
+
+Official developer reference: https://docs.bale.ai/
+API base documented by Bale ecosystem implementations: https://tapi.bale.ai/bot<TOKEN>/METHOD_NAME. Confirm exact response fields and limits against a live bot before production activation.
+
 ### WhatsApp Business Platform
 
 - Use Meta's official WhatsApp Cloud API only; the legacy On-Premises API is sunset.
