@@ -19,5 +19,7 @@ test("provider bridge worker parses and exposes both provider webhook routes", a
   assert.match(source, /telegram_webhook_reconcile_failed/);
   assert.match(source, /url:markerUrl/);
   assert.match(source, /saved\.url!==markerUrl/);
+  assert.match(source, /Telegram and provider webhook reconciliation completed/);
+  assert.match(source, /بررسی اتصال و ثبت پیام‌رسان‌ها/);
   assert.match(source, /\/internal\/ingest/);
 });
