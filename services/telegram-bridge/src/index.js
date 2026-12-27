@@ -19,26 +19,28 @@ async function verifyArchiveRunner(request){
  }catch{return null;}
 }
 
+async function ensureTelegramWebhook(env){
+ const webhookUrl="https://tesltec-telegram-bridge.ilia-ghasemipor.workers.dev/telegram/webhook";
+ const requiredUpdates=["channel_post","edited_channel_post"];
+ if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_WEBHOOK_SECRET)throw new Error("telegram_webhook_secrets_missing");
+ const api="https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/";
+ const readInfo=async()=>{const response=await fetch(api+"getWebhookInfo");const body=await response.json();if(!response.ok||!body.ok)throw new Error("telegram_get_webhook_info_failed:"+String(body.description||response.status));return body.result||{};};
+ let info=await readInfo();
+ const allowed=Array.isArray(info.allowed_updates)?info.allowed_updates:[];
+ if(info.url!==webhookUrl||requiredUpdates.some(x=>!allowed.includes(x))){
+  const response=await fetch(api+"setWebhook",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({url:webhookUrl,secret_token:env.TELEGRAM_WEBHOOK_SECRET,allowed_updates:requiredUpdates,drop_pending_updates:false})});
+  const body=await response.json();if(!response.ok||!body.ok)throw new Error("telegram_set_webhook_failed:"+String(body.description||response.status));
+  info=await readInfo();
+ }
+ if(info.url!==webhookUrl||requiredUpdates.some(x=>!(info.allowed_updates||[]).includes(x)))throw new Error("telegram_webhook_verification_failed");
+ const status={ok:true,checked_at:new Date().toISOString(),webhook_url:webhookUrl,registered_or_verified:true,pending_update_count:info.pending_update_count||0,last_error_date:info.last_error_date||null,last_error_message:info.last_error_message||null};
+ await env.UPDATES.put("system:webhook-health",JSON.stringify(status),{expirationTtl:2592000});
+ return status;
+}
+
 export default {
  async scheduled(controller, env) {
-  const webhookUrl="https://tesltec-telegram-bridge.ilia-ghasemipor.workers.dev/telegram/webhook";
-  const requiredUpdates=["channel_post","edited_channel_post"];
-  const status={checked_at:new Date().toISOString(),webhook_url:webhookUrl};
-  try {
-   if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_WEBHOOK_SECRET)throw new Error("telegram_webhook_secrets_missing");
-   const api="https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/";
-   const readInfo=async()=>{const response=await fetch(api+"getWebhookInfo");const body=await response.json();if(!response.ok||!body.ok)throw new Error("telegram_get_webhook_info_failed:"+String(body.description||response.status));return body.result||{};};
-   let info=await readInfo();
-   const allowed=Array.isArray(info.allowed_updates)?info.allowed_updates:[];
-   if(info.url!==webhookUrl||requiredUpdates.some(x=>!allowed.includes(x))){
-    const response=await fetch(api+"setWebhook",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({url:webhookUrl,secret_token:env.TELEGRAM_WEBHOOK_SECRET,allowed_updates:requiredUpdates,drop_pending_updates:false})});
-    const body=await response.json();if(!response.ok||!body.ok)throw new Error("telegram_set_webhook_failed:"+String(body.description||response.status));
-    info=await readInfo();
-   }
-   if(info.url!==webhookUrl||requiredUpdates.some(x=>!(info.allowed_updates||[]).includes(x)))throw new Error("telegram_webhook_verification_failed");
-   Object.assign(status,{ok:true,registered_or_verified:true,pending_update_count:info.pending_update_count||0,last_error_date:info.last_error_date||null,last_error_message:info.last_error_message||null});
-   await env.UPDATES.put("system:webhook-health",JSON.stringify(status),{expirationTtl:2592000});
-  } catch(error) {status.ok=false;status.error=String(error&&error.message||error).slice(0,400);await env.UPDATES.put("system:webhook-health",JSON.stringify(status),{expirationTtl:2592000});throw error;}
+  await ensureTelegramWebhook(env);
  },
  async fetch(request, env, ctx) {
   const url = new URL(request.url);
@@ -142,6 +144,7 @@ export default {
   }
   if(url.pathname==="/archive-updates"&&request.method==="GET"){
    if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
+   try{await ensureTelegramWebhook(env);}catch(error){return json({ok:false,error:"telegram_webhook_reconcile_failed",detail:String(error&&error.message||error).slice(0,240)},502);}
    const list=await env.UPDATES.list({prefix:"update:",limit:1000});
    const items=await Promise.all(list.keys.slice().reverse().map(async k=>JSON.parse(await env.UPDATES.get(k.name))));
    const pending=[];
