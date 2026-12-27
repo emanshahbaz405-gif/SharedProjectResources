@@ -121,6 +121,19 @@ async function providerCapture(provider,raw,env){
  await env.UPDATES.put(key,JSON.stringify({...record,status:result.status,result,processed_at:new Date().toISOString()}),{expirationTtl:2592000});
  return result;
 }
+async function providerReprocess(provider,env,chatId=null){
+ const prefix="provider-event:"+provider+":";
+ const list=await env.UPDATES.list({prefix,limit:1000});
+ let processed=0,failed=0;
+ for(const key of list.keys){
+  const value=await env.UPDATES.get(key.name);if(!value)continue;
+  let record;try{record=JSON.parse(value)}catch{continue}
+  if(chatId&&String(record.chat_id)!==String(chatId))continue;
+  try{const result=await providerCapture(provider,record.raw,env);if(result.status==="success")processed++;}
+  catch(e){failed++;console.error("provider_reprocess_failed",provider,String(e?.message||e).slice(0,200));}
+ }
+ return {scanned:list.keys.length,processed,failed};
+}
 async function ensureProviderWebhooks(env){
  const base="https://tesltec-telegram-bridge.ilia-ghasemipor.workers.dev";
  const status={};
@@ -235,7 +248,8 @@ export default {
    const provider=String(body.provider||""),chatId=String(body.chat_id||"");
    if(!["bale","rubika"].includes(provider)||!chatId)return json({ok:false,error:"invalid_provider_or_chat_id"},400);
    await env.UPDATES.put("provider-allowed-chat:"+provider+":"+chatId,JSON.stringify({provider,chat_id:chatId,approved_by:"admin",approved_at:new Date().toISOString()}),{expirationTtl:31536000});
-   return json({ok:true,provider,chat_id:chatId,approved:true});
+   const replay=await providerReprocess(provider,env,chatId);
+   return json({ok:true,provider,chat_id:chatId,approved:true,replay});
   }
   if(url.pathname==="/providers/allow-download-host"&&request.method==="POST"){
    if(!authorized)return json({ok:false,error:"unauthorized"},401);
@@ -245,7 +259,8 @@ export default {
    const current=JSON.parse(await env.UPDATES.get("provider-download-hosts:rubika")||"[]");
    if(!current.includes(host))current.push(host);
    await env.UPDATES.put("provider-download-hosts:rubika",JSON.stringify(current),{expirationTtl:31536000});
-   return json({ok:true,provider,allowed_host:host});
+   const replay=await providerReprocess("rubika",env);
+   return json({ok:true,provider,allowed_host:host,replay});
   }
 
   if(url.pathname==="/health"&&request.method==="GET")return json({ok:true,service:"Tesltec Telegram Bridge",image_proxy:true});
