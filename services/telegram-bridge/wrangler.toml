@@ -12,3 +12,6 @@ service = "shared-project-resources-api"
 
 # Secrets are configured in Cloudflare, never committed here:
 # ADMIN_SECRET, TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET
+
+[triggers]
+crons = ["*/5 * * * *"]
