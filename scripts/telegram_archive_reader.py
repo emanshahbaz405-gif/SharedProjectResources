@@ -161,7 +161,7 @@ def unpack_rar(rar_path: Path, dest: Path, depth: int, state: dict):
             if target.suffix.lower() == ".zip":
                 unpack_zip(target, target.with_suffix(""), depth + 1, state)
 
-def github_oidc_token():
+def github_oidc_token():  # OIDC-refresh-retry-v1
     url = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL")
     request_token = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN")
     if not url or not request_token:
@@ -184,6 +184,11 @@ def download_file(oidc_token, message_id, target, file_unique_id=None):
     response = SESSION.get(f"{BRIDGE_URL}/archive-file", params=params,
                            headers={"Authorization": f"Bearer {oidc_token}"},
                            stream=True, timeout=(60, 300))
+    if response.status_code == 401:
+        oidc_token = github_oidc_token()
+        response = SESSION.get(f"{BRIDGE_URL}/archive-file", params=params,
+                               headers={"Authorization": f"Bearer {oidc_token}"},
+                               stream=True, timeout=(60, 300))
     if not response.ok:
         try:
             error = response.json().get("error", "bridge_download_failed")
@@ -369,6 +374,11 @@ def index_file(item, oidc_token, channel):
         response = SESSION.post(f"{BRIDGE_URL}/archive-index",
                                 headers={"Authorization": f"Bearer {oidc_token}"},
                                 json=payload, timeout=(30, 180))
+        if response.status_code == 401:
+            oidc_token = github_oidc_token()
+            response = SESSION.post(f"{BRIDGE_URL}/archive-index",
+                                    headers={"Authorization": f"Bearer {oidc_token}"},
+                                    json=payload, timeout=(30, 180))
         if not response.ok:
             raise RuntimeError(f"archive_index_http_{response.status_code}:{response.text[:180]}")
         result = response.json()
@@ -390,6 +400,12 @@ def acknowledge_message(oidc_token, message_id, channel):
                             headers={"Authorization": f"Bearer {oidc_token}"},
                             json={"message_id": str(message_id), "channel": channel},
                             timeout=(30, 60))
+    if response.status_code == 401:
+        oidc_token = github_oidc_token()
+        response = SESSION.post(f"{BRIDGE_URL}/archive-ack",
+                                headers={"Authorization": f"Bearer {oidc_token}"},
+                                json={"message_id": str(message_id), "channel": channel},
+                                timeout=(30, 60))
     if not response.ok:
         raise RuntimeError(f"archive_ack_http_{response.status_code}:{response.text[:180]}")
     result = response.json()
@@ -410,6 +426,10 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     r = SESSION.get(f"{BRIDGE_URL}/archive-updates", params={"limit": 1000},
                     headers={"Authorization": f"Bearer {oidc_token}"}, timeout=60)
+    if r.status_code == 401:
+        oidc_token = github_oidc_token()
+        r = SESSION.get(f"{BRIDGE_URL}/archive-updates", params={"limit": 1000},
+                        headers={"Authorization": f"Bearer {oidc_token}"}, timeout=60)
     if not r.ok:
         raise SystemExit(f"bridge_updates_http_{r.status_code}")
     updates = r.json().get("updates", [])
