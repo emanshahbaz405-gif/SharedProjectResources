@@ -5,12 +5,12 @@ on:
     branches: [main]
     paths:
       - "src/ingestion/**"
-      - "test/ingestion-contract.test.mjs"
+      - "test/**"
       - ".github/workflows/ingestion-contract.yml"
   pull_request:
     paths:
       - "src/ingestion/**"
-      - "test/ingestion-contract.test.mjs"
+      - "test/**"
       - ".github/workflows/ingestion-contract.yml"
 
 permissions:
@@ -24,4 +24,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: node --test test/ingestion-contract.test.mjs
+      - run: node --test test/*.test.mjs
