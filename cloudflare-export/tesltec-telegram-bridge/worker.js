@@ -242,16 +242,47 @@ export default {
    const expected=provider==="bale"?env.BALE_WEBHOOK_SECRET:env.RUBIKA_WEBHOOK_SECRET;
    const supplied=decodeURIComponent(url.pathname.slice(("/"+provider+"/webhook/").length));
    if(!expected||expected.length<32||supplied.length<32||!providerSafeEqual(supplied,expected))return json({ok:false},401);
-   let body;try{body=await request.json()}catch{return json({ok:false,error:"invalid_json"},400)}
-   try{const result=await providerCapture(provider,body,env);return json({ok:true,provider,result});}
-   catch(e){console.error("provider_webhook_failed",provider,String(e?.message||e));return json({ok:false,error:String(e?.message||e).slice(0,240)},200);}
+   const diagKey="provider-webhook-last:"+provider;
+   const diag={provider,received_at:new Date().toISOString(),content_type:request.headers.get("content-type"),content_length:request.headers.get("content-length")};
+   let body;try{body=await request.json()}catch(e){
+    diag.processing_status="invalid_json";diag.error=String(e?.message||e).slice(0,160);
+    await env.UPDATES.put(diagKey,JSON.stringify(diag),{expirationTtl:2592000});
+    return json({ok:false,error:"invalid_json"},400);
+   }
+   const inner=provider==="rubika"?(body?.update||body):body;
+   const message=provider==="bale"?(inner?.channel_post||inner?.message||null):(inner?.new_message||null);
+   const file=provider==="bale"?(message?.document||null):(message?.file||null);
+   diag.root_keys=Object.keys(body||{}).slice(0,30);
+   diag.update_type=inner?.type||null;
+   diag.message_keys=message?Object.keys(message).slice(0,40):[];
+   diag.chat_id=provider==="rubika"?(inner?.chat_id==null?null:String(inner.chat_id)):(message?.chat?.id==null?null:String(message.chat.id));
+   diag.chat_title=message?.chat?.title||null;
+   diag.chat_username=message?.chat?.username||null;
+   diag.message_id=message?.message_id==null?null:String(message.message_id);
+   diag.file_fields=file?Object.keys(file).slice(0,20):[];
+   diag.file_name=file?.file_name||null;
+   diag.file_mime_type=file?.mime_type||null;
+   diag.file_size=file?.file_size??file?.size??null;
+   await env.UPDATES.put(diagKey,JSON.stringify(diag),{expirationTtl:2592000});
+   try{
+    const result=await providerCapture(provider,body,env);
+    diag.processing_status=result.status||"unknown";diag.processing_result=result;
+    await env.UPDATES.put(diagKey,JSON.stringify(diag),{expirationTtl:2592000});
+    return json({ok:true,provider,result});
+   }catch(e){
+    diag.processing_status="failed";diag.error=String(e?.message||e).slice(0,240);
+    await env.UPDATES.put(diagKey,JSON.stringify(diag),{expirationTtl:2592000});
+    console.error("provider_webhook_failed",provider,diag.error);
+    return json({ok:false,error:diag.error},200);
+   }
   }
   if(url.pathname==="/providers/status"&&request.method==="GET"){
    if(!authorized)return json({ok:false,error:"unauthorized"},401);
    const saved=await env.UPDATES.get("provider:webhook-health");
    const keys=await env.UPDATES.list({prefix:"provider-pending-chat:",limit:100});
    const hosts=await env.UPDATES.list({prefix:"provider-host-pending:",limit:100});
-   return json({ok:true,webhooks:saved?JSON.parse(saved):null,pending_chats:await Promise.all(keys.keys.map(async k=>JSON.parse(await env.UPDATES.get(k.name)))),pending_download_hosts:await Promise.all(hosts.keys.map(async k=>JSON.parse(await env.UPDATES.get(k.name))))});
+   const lastEvents=await Promise.all(["bale","rubika"].map(async provider=>{const value=await env.UPDATES.get("provider-webhook-last:"+provider);return value?JSON.parse(value):{provider,received:false};}));
+   return json({ok:true,webhooks:saved?JSON.parse(saved):null,last_webhook_events:lastEvents,pending_chats:await Promise.all(keys.keys.map(async k=>JSON.parse(await env.UPDATES.get(k.name)))),pending_download_hosts:await Promise.all(hosts.keys.map(async k=>JSON.parse(await env.UPDATES.get(k.name))))});
   }
   if(url.pathname==="/providers/allow-chat"&&request.method==="POST"){
    if(!authorized)return json({ok:false,error:"unauthorized"},401);
