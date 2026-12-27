@@ -265,6 +265,7 @@ export default {
 
   if((url.pathname.startsWith("/bale/webhook/")||url.pathname.startsWith("/rubika/webhook/"))&&request.method==="POST"){
    const provider=url.pathname.startsWith("/bale/")?"bale":"rubika";
+   console.log("provider_webhook_request",provider,request.method);
    const expected=provider==="bale"?env.BALE_WEBHOOK_SECRET:env.RUBIKA_WEBHOOK_SECRET;
    const supplied=decodeURIComponent(url.pathname.slice(("/"+provider+"/webhook/").length));
    if(!expected||expected.length<32||supplied.length<32||!providerSafeEqual(supplied,expected))return json({ok:false},401);
@@ -294,6 +295,7 @@ export default {
     const result=await providerCapture(provider,body,env);
     diag.processing_status=result.status||"unknown";diag.processing_result=result;
     await env.UPDATES.put(diagKey,JSON.stringify(diag),{expirationTtl:2592000});
+    console.log("provider_webhook_processed",provider,diag.processing_status);
     return json({ok:true,provider,result});
    }catch(e){
     diag.processing_status="failed";diag.error=String(e?.message||e).slice(0,240);
