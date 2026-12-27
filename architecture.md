@@ -29,5 +29,10 @@ R2 activation requires account/billing details unavailable to the owner. The ini
 - No permanent binary copy or OCR for image-only/scanned PDFs in this phase. OCR is a later stage.
 - R2 or another object store can be added later without changing the project-level API contract.
 
+## Multi-messenger extension
+The intended next architecture adds independent Rubika, Bale, and WhatsApp Business Platform ingress adapters. Each adapter normalizes its provider webhook into a common attachment event, downloads and verifies the media server-side, then hands it to the same shared ingestion/idempotency and project-grant pipeline. The existing Telegram bridge remains active during rollout.
+
+The provider-specific contracts, secret names, WhatsApp one-to-one/group constraints, retry model, security controls, and acceptance tests are specified in [docs/multi-messenger-ingestion.md](docs/multi-messenger-ingestion.md).
+
 ## Deployment safety
-The production Telegram Bridge is preserved and is not redeployed by this change. Do not reset the Telegram webhook or set drop_pending_updates to true. Keep all secrets in Cloudflare Worker secrets, never in Git.
+The production Telegram Bridge is preserved and is not redeployed by this documentation change. Do not reset the Telegram webhook or set drop_pending_updates to true. Keep all secrets in Cloudflare Worker secrets, never in Git.
