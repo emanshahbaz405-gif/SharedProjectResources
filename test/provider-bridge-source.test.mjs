@@ -1,0 +1,18 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+
+const workerPath = new URL("../cloudflare-export/tesltec-telegram-bridge/worker.js", import.meta.url);
+
+test("provider bridge worker parses and exposes both provider webhook routes", async () => {
+  const source = await readFile(workerPath, "utf8");
+  const checked = spawnSync(process.execPath, ["--check", workerPath.pathname], { encoding: "utf8" });
+  assert.equal(checked.status, 0, checked.stderr || checked.stdout || "Worker syntax check failed");
+  assert.match(source, /\/bale\/webhook\//);
+  assert.match(source, /\/rubika\/webhook\//);
+  assert.match(source, /updateBotEndpoints/);
+  assert.match(source, /setWebhook/);
+  assert.match(source, /provider-allowed-chat:/);
+  assert.match(source, /\/internal\/ingest/);
+});
