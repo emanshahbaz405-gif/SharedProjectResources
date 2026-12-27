@@ -142,6 +142,12 @@ export default {
    })());
    return json({ok:true,image_received:!!(record.message?.photos?.length||(record.message?.document?.mime_type||"").startsWith("image/")),pdf_ingestion_queued:isPdf&&!!ctx?.waitUntil});
   }
+  if(url.pathname==="/archive-mtproto-config"&&request.method==="GET"){
+   if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
+   if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_API_ID||!env.TELEGRAM_API_HASH)return json({ok:false,error:"telegram_mtproto_credentials_not_configured"},503);
+   if(!/^\\d+$/.test(String(env.TELEGRAM_API_ID)))return json({ok:false,error:"telegram_mtproto_api_id_invalid"},503);
+   return json({ok:true,api_id:String(env.TELEGRAM_API_ID),api_hash:String(env.TELEGRAM_API_HASH),bot_token:String(env.TELEGRAM_BOT_TOKEN)});
+  }
   if(url.pathname==="/archive-updates"&&request.method==="GET"){
    if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
    try{await ensureTelegramWebhook(env);}catch(error){return json({ok:false,error:"telegram_webhook_reconcile_failed",detail:String(error&&error.message||error).slice(0,240)},502);}

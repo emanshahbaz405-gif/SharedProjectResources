@@ -1,0 +1,48 @@
+import unittest
+from unittest.mock import patch
+from pathlib import Path
+import tempfile
+
+import telegram_archive_reader as reader
+
+
+class MtprotoFallbackTests(unittest.TestCase):
+    def test_known_oversize_uses_mtproto_without_hosted_api_attempt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "large.bin"
+            with patch.object(reader, "download_file") as hosted, patch.object(
+                reader, "download_large_file_mtproto", return_value=25 * 1024 * 1024
+            ) as mtproto:
+                size = reader.download_with_size_fallback("oidc", "SiteResourcesilianalif", 88, target,
+                                                          "unique", 21 * 1024 * 1024)
+            self.assertEqual(size, 25 * 1024 * 1024)
+            hosted.assert_not_called()
+            mtproto.assert_called_once()
+
+    def test_hosted_api_limit_error_falls_back_to_mtproto(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "large.bin"
+            with patch.object(reader, "download_file",
+                              side_effect=RuntimeError("telegram_hosted_bot_api_file_limit_http_413")), patch.object(
+                reader, "download_large_file_mtproto", return_value=30 * 1024 * 1024
+            ) as mtproto:
+                size = reader.download_with_size_fallback("oidc", "SiteResourcesilianalif", 89, target,
+                                                          "unique", 0)
+            self.assertEqual(size, 30 * 1024 * 1024)
+            mtproto.assert_called_once()
+
+    def test_unrelated_hosted_api_error_is_not_hidden(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "small.bin"
+            with patch.object(reader, "download_file",
+                              side_effect=RuntimeError("github_oidc_unauthorized")), patch.object(
+                reader, "download_large_file_mtproto"
+            ) as mtproto:
+                with self.assertRaisesRegex(RuntimeError, "github_oidc_unauthorized"):
+                    reader.download_with_size_fallback("oidc", "SiteResourcesilianalif", 90, target,
+                                                       "unique", 1024)
+            mtproto.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

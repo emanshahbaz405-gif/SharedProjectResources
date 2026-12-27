@@ -203,6 +203,78 @@ def download_file(oidc_token, message_id, target, file_unique_id=None):
         raise RuntimeError("empty_telegram_download")
     return target.stat().st_size
 
+def get_mtproto_config(oidc_token):
+    """Fetch short-lived Telegram MTProto credentials from the OIDC-protected bridge."""
+    token = github_oidc_token()
+    response = SESSION.get(
+        f"{BRIDGE_URL}/archive-mtproto-config",
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=30,
+    )
+    if response.status_code == 401:
+        token = github_oidc_token()
+        response = SESSION.get(
+            f"{BRIDGE_URL}/archive-mtproto-config",
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=30,
+        )
+    if not response.ok:
+        try:
+            reason = response.json().get("error", "mtproto_config_unavailable")
+        except Exception:
+            reason = "mtproto_config_unavailable"
+        raise RuntimeError(f"{reason}_http_{response.status_code}")
+    config = response.json()
+    if not config.get("api_id") or not config.get("api_hash") or not config.get("bot_token"):
+        raise RuntimeError("telegram_mtproto_credentials_incomplete")
+    return config
+
+
+def download_large_file_mtproto(oidc_token, channel, message_id, target):
+    """Download a channel post through MTProto when the hosted Bot API 20MB cap is hit."""
+    import asyncio
+    from telethon import TelegramClient
+    from telethon.sessions import StringSession
+
+    config = get_mtproto_config(oidc_token)
+    try:
+        api_id = int(config["api_id"])
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("telegram_mtproto_api_id_invalid") from exc
+    if api_id <= 0:
+        raise RuntimeError("telegram_mtproto_api_id_invalid")
+
+    async def transfer():
+        client = TelegramClient(StringSession(), api_id, str(config["api_hash"]))
+        try:
+            await client.start(bot_token=str(config["bot_token"]))
+            entity = await client.get_entity("@" + channel.lstrip("@"))
+            message = await client.get_messages(entity, ids=int(message_id))
+            if not message or not getattr(message, "media", None):
+                raise RuntimeError("telegram_mtproto_message_media_unavailable")
+            downloaded = await client.download_media(message, file=str(target))
+            if not downloaded or not target.exists():
+                raise RuntimeError("telegram_mtproto_download_empty")
+            return target.stat().st_size
+        finally:
+            await client.disconnect()
+
+    return asyncio.run(transfer())
+
+
+def download_with_size_fallback(oidc_token, channel, message_id, target, file_unique_id=None, reported_size=0):
+    """Prefer the existing Bot API path; use MTProto for oversized or rejected files."""
+    if int(reported_size or 0) > 20 * 1024 * 1024:
+        return download_large_file_mtproto(oidc_token, channel, message_id, target)
+    try:
+        return download_file(oidc_token, message_id, target, file_unique_id)
+    except RuntimeError as exc:
+        reason = str(exc)
+        if "telegram_hosted_bot_api_file_limit" not in reason and "telegram_file_unavailable" not in reason:
+            raise
+        return download_large_file_mtproto(oidc_token, channel, message_id, target)
+
+
 def split_text_pages(value, method):
     return [{"text": value[i:i + 180000], "method": method}
             for i in range(0, len(value), 180000)] or [{"text": "", "method": method}]
@@ -473,7 +545,7 @@ def main():
             safe_name = original_name.replace("/", "_").replace("\\\\", "_")
             destination = INBOX / f"{message_id}-{media_index}-{safe_name}"
             try:
-                actual_size = download_file(oidc_token, message_id, destination, entry["file_unique_id"])
+                actual_size = download_with_size_fallback(oidc_token, channel, message_id, destination, entry["file_unique_id"], entry.get("file_size", 0))
                 item = {"message_id": message_id, "media_index": media_index, "media_type": media_type, "name": destination.name, "bytes": destination.stat().st_size, "telegram_reported_bytes": actual_size, "sha256": sha256(destination), "status": "downloaded"}
                 manifest["downloads"].append(item)
                 if destination.suffix.lower() in {".zip", ".rar"}:

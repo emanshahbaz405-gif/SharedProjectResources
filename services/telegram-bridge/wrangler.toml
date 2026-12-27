@@ -11,7 +11,7 @@ binding = "DOCUMENT_API"
 service = "shared-project-resources-api"
 
 # Secrets are configured in Cloudflare, never committed here:
-# ADMIN_SECRET, TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET
+# ADMIN_SECRET, TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, TELEGRAM_API_ID, TELEGRAM_API_HASH
 
 [triggers]
 crons = ["*/5 * * * *"]
