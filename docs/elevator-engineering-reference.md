@@ -22,6 +22,8 @@ Source: message 83, printed pages 9–17 and 21–26 of the installation guide; 
 
 ### Door envelope dimensions transcribed from drawings
 
+**Evidence classification:** every numeric dimension in the tables below was read from an explicit printed dimension label/leader on the referenced manufacturer drawing (`explicit_catalog_dimension_callout`). No value in these tables was estimated by measuring pixels. The cm-to-mm conversion is arithmetic only. The structured JSON stores this classification per record.
+
 All values below are millimetres. The source drawings label many dimensions in centimetres; values were converted by ×10. “Overall door length” and “clear opening” are different dimensions and must not be interchanged. “Leaf width” is the dimension shown for one moving leaf. Depth is the dimension marked at the sill/door package in the drawing; it is not a verified shaft-wall clearance.
 
 #### Car door — telescopic
