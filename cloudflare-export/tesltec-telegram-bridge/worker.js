@@ -183,7 +183,10 @@ async function verifyProviderWebhooks(env){
  if(env.BALE_BOT_TOKEN&&env.BALE_WEBHOOK_SECRET){
   try{
    const expected=base+"/bale/webhook/"+encodeURIComponent(env.BALE_WEBHOOK_SECRET);
-   const info=await providerApi("bale",env.BALE_BOT_TOKEN,"getWebhookInfo",{});
+   const response=await fetch("https://tapi.bale.ai/bot"+encodeURIComponent(env.BALE_BOT_TOKEN)+"/getWebhookInfo");
+   const payload=await response.json().catch(()=>({}));
+   if(!response.ok||!payload.ok)throw new Error("bale_getWebhookInfo_failed");
+   const info=payload.result||{};
    checks.bale={api_reachable:true,webhook_url_matches:info?.url===expected,pending_update_count:Number(info?.pending_update_count||0),last_error_present:!!info?.last_error_message};
   }catch(e){checks.bale={api_reachable:false,error:String(e?.message||e).slice(0,180)};}
  }
