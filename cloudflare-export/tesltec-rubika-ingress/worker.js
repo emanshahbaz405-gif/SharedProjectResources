@@ -55,8 +55,8 @@ async function ingest(p,env,x){
  if(Number(x.file.size||0)>MAX)throw Error("pdf_exceeds_20_mib");
  const got=await download(p,env,x.file);if(got.pendingHost)return {status:"download_host_approval_required",host:got.pendingHost};
  const b=got.bytes;if(b.length<5||b[0]!==37||b[1]!==80||b[2]!==68||b[3]!==70||b[4]!==45)throw Error("downloaded_file_not_pdf");
- if(!env.DOCUMENT_API||!env.DOCUMENT_API_SECRET)throw Error("document_api_binding_or_secret_missing");
- const req=new Request("https://document-api.internal/internal/ingest",{method:"POST",headers:{authorization:"Bearer "+env.DOCUMENT_API_SECRET,"content-type":"application/pdf","x-source-provider":p,"x-source-channel":x.chat,"x-source-message-id":x.id,"x-source-file-unique-id":x.file.id,"x-file-name":encodeURIComponent(x.file.name||p+"-document.pdf")},body:b});
+ if(!env.DOCUMENT_API||!env.ADMIN_SECRET)throw Error("document_api_binding_or_secret_missing");
+ const req=new Request("https://document-api.internal/internal/ingest",{method:"POST",headers:{authorization:"Bearer "+env.ADMIN_SECRET,"content-type":"application/pdf","x-source-provider":p,"x-source-channel":x.chat,"x-source-message-id":x.id,"x-source-file-unique-id":x.file.id,"x-file-name":encodeURIComponent(x.file.name||p+"-document.pdf")},body:b});
  const response=await env.DOCUMENT_API.fetch(req),raw=await response.text();let result;try{result=JSON.parse(raw)}catch{result={error:raw.slice(0,200)}}
  if(!response.ok||!result.ok)throw Error("document_api_ingest_failed:"+response.status+":"+String(result.error||"unknown").slice(0,160));
  await env.UPDATES.put(done,JSON.stringify({status:"success",provider:p,chat_id:x.chat,message_id:x.id,ingested_at:new Date().toISOString()}),{expirationTtl:7776000});
@@ -82,7 +82,7 @@ async function handle(raw,env){
 export default {async fetch(request,env){
  const p=env.PROVIDER,url=new URL(request.url);
  if(!["bale","rubika"].includes(p))return json({ok:false,error:"provider_not_configured"},503);
- if(url.pathname==="/health"&&request.method==="GET")return json({ok:true,service:p+"-ingress",provider:p,ready:!!(env.BOT_TOKEN&&env.WEBHOOK_SECRET&&env.UPDATES&&env.DOCUMENT_API&&env.DOCUMENT_API_SECRET)});
+ if(url.pathname==="/health"&&request.method==="GET")return json({ok:true,service:p+"-ingress",provider:p,ready:!!(env.BOT_TOKEN&&env.WEBHOOK_SECRET&&env.UPDATES&&env.DOCUMENT_API&&env.ADMIN_SECRET)});
  if(url.pathname==="/register"&&request.method==="POST"){
   if(!env.ADMIN_SECRET||request.headers.get("authorization")!=="Bearer "+env.ADMIN_SECRET)return json({ok:false,error:"unauthorized"},401);
   if(!env.BOT_TOKEN||!env.WEBHOOK_SECRET)return json({ok:false,error:"provider_secrets_missing"},503);
