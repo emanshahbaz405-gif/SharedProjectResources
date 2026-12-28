@@ -47,6 +47,25 @@ class MtprotoFallbackTests(unittest.TestCase):
             self.assertIn("diff --git", pages[0]["text"])
             self.assertIn("@@ -1 +1 @@", pages[0]["text"])
 
+    def test_missing_mtproto_credentials_are_checked_once_per_run(self):
+        class Response:
+            ok = False
+            status_code = 503
+
+            @staticmethod
+            def json():
+                return {"error": "telegram_mtproto_credentials_not_configured"}
+
+        with patch.object(reader, "_MTPROTO_CONFIG_CACHE", None), patch.object(
+            reader, "_MTPROTO_CONFIG_ERROR", None
+        ), patch.object(reader, "github_oidc_token", return_value="oidc"), patch.object(
+            reader.SESSION, "get", return_value=Response()
+        ) as request:
+            for _ in range(2):
+                with self.assertRaisesRegex(RuntimeError, "credentials_not_configured"):
+                    reader.get_mtproto_config("unused")
+            request.assert_called_once()
+
     def test_unrelated_hosted_api_error_is_not_hidden(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "small.bin"
