@@ -86,10 +86,11 @@ export default {async fetch(request,env){
  if(url.pathname==="/register"&&request.method==="POST"){
   if((!env.ADMIN_SECRET||request.headers.get("authorization")!=="Bearer "+env.ADMIN_SECRET)&&(!env.BOT_TOKEN||request.headers.get("authorization")!=="Bearer "+env.BOT_TOKEN))return json({ok:false,error:"unauthorized"},401);
   if(!env.BOT_TOKEN||!env.WEBHOOK_SECRET)return json({ok:false,error:"provider_secrets_missing"},503);
-  const webhook=url.origin+"/webhook/"+encodeURIComponent(env.WEBHOOK_SECRET);
+  const publicBase=p==="bale"?"https://tesltec-bale-ingress.ilia-ghasemipor.workers.dev":"https://tesltec-rubika-ingress.ilia-ghasemipor.workers.dev";
+  const webhook=publicBase+"/webhook/"+encodeURIComponent(env.WEBHOOK_SECRET);
   if(p==="bale")await api(env,"setWebhook",{url:webhook,allowed_updates:["channel_post","message"],drop_pending_updates:false});
   else await api(env,"updateBotEndpoints",{url,type:"ReceiveUpdate"});
-  await env.UPDATES.put("provider:webhook:"+p,JSON.stringify({registered_at:new Date().toISOString(),url:url.origin+"/webhook/[secret]"}),{expirationTtl:31536000});
+  await env.UPDATES.put("provider:webhook:"+p,JSON.stringify({registered_at:new Date().toISOString(),url:publicBase+"/webhook/[secret]"}),{expirationTtl:31536000});
   return json({ok:true,provider:p,webhook:url.origin+"/webhook/[redacted]",registered:true});
  }
  if(url.pathname.startsWith("/webhook/")){
