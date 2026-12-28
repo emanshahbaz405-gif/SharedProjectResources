@@ -31,6 +31,22 @@ class MtprotoFallbackTests(unittest.TestCase):
             self.assertEqual(size, 30 * 1024 * 1024)
             mtproto.assert_called_once()
 
+    def test_patch_and_diff_files_are_indexed_as_text(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            patch_file = Path(tmp) / "tesltec-fixes.patch"
+            patch_file.write_text(
+                "diff --git a/app.py b/app.py\\n"
+                "--- a/app.py\\n"
+                "+++ b/app.py\\n"
+                "@@ -1 +1 @@\\n"
+                "-old\\n+new\\n",
+                encoding="utf-8",
+            )
+            pages, kind = reader.extract_index_pages(patch_file)
+            self.assertEqual(kind, "text")
+            self.assertIn("diff --git", pages[0]["text"])
+            self.assertIn("@@ -1 +1 @@", pages[0]["text"])
+
     def test_unrelated_hosted_api_error_is_not_hidden(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "small.bin"
