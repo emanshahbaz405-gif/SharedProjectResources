@@ -66,6 +66,27 @@ class MtprotoFallbackTests(unittest.TestCase):
                     reader.get_mtproto_config("unused")
             request.assert_called_once()
 
+    def test_archive_api_retries_transient_503_and_paces_success(self):
+        class Response:
+            def __init__(self, status, body):
+                self.status_code = status
+                self.ok = status < 400
+                self.text = "temporarily unavailable"
+                self._body = body
+
+            def json(self):
+                return self._body
+
+        with patch.object(reader, "github_oidc_token", return_value="oidc"), patch.object(
+            reader.SESSION, "post",
+            side_effect=[Response(503, {}), Response(201, {"ok": True, "document": {"duplicate": False}})]
+        ) as request, patch.object(reader.time, "sleep") as sleep:
+            result = reader.post_archive_api("/archive-index", {"filename": "x.txt"}, (30, 180), "archive_index")
+        self.assertTrue(result["ok"])
+        self.assertEqual(request.call_count, 2)
+        sleep.assert_any_call(1)
+        sleep.assert_any_call(0.2)
+
     def test_unrelated_hosted_api_error_is_not_hidden(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "small.bin"
