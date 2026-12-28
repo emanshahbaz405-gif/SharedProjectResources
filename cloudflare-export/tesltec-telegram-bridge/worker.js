@@ -227,14 +227,14 @@ export default {
  async scheduled(controller, env) {
   try { await ensureTelegramWebhook(env); } catch (e) { console.error("telegram_webhook_reconcile_failed", String(e?.message || e).slice(0,240)); }
   // Reconcile dedicated provider ingress endpoints without routing provider traffic through this Worker.
-  for (const [provider, endpoint] of [
-   ["bale", "https://tesltec-bale-ingress.ilia-ghasemipor.workers.dev/register"],
-   ["rubika", "https://tesltec-rubika-ingress.ilia-ghasemipor.workers.dev/register"]
+  for (const [provider, ingress, registrationToken] of [
+   ["bale", env.BALE_INGRESS, env.BALE_BOT_TOKEN],
+   ["rubika", env.RUBIKA_INGRESS, env.RUBIKA_BOT_TOKEN]
   ]) {
    try {
-    const registrationToken = provider === "bale" ? env.BALE_BOT_TOKEN : env.RUBIKA_BOT_TOKEN;
+    if (!ingress || typeof ingress.fetch !== "function") throw new Error(provider+"_service_binding_missing");
     if (!registrationToken) throw new Error(provider+"_bot_token_missing");
-    const response = await fetch(endpoint, {method:"POST", headers:{authorization:"Bearer "+registrationToken}});
+    const response = await ingress.fetch(new Request("https://provider-ingress.internal/register", {method:"POST", headers:{authorization:"Bearer "+registrationToken}}));
     const result = await response.json().catch(()=>({}));
     if (!response.ok || !result.ok) throw new Error(String(result.error || response.status));
    } catch (e) {
