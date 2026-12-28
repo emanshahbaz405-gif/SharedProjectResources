@@ -507,7 +507,7 @@ def main():
     updates = r.json().get("updates", [])
     if pending_mode:
         candidates = [x.get("message", {}) for x in updates if (x.get("message", {}).get("chat") or {}).get("username") == channel and (x.get("message", {}).get("media") or x.get("message", {}).get("document") or x.get("message", {}).get("photos") or x.get("message", {}).get("text") or x.get("message", {}).get("caption"))]
-        ids = sorted({int(m["message_id"]) for m in candidates if m.get("message_id") is not None})
+        ids = sorted({int(m["message_id"]) for m in candidates if m.get("message_id") is not None}, reverse=True)
     by_id = {str(x.get("message", {}).get("message_id")): x.get("message", {}) for x in updates}
     manifest = {"channel": channel, "message_ids": ids, "downloads": [], "files": []}
     failed_messages = set()
