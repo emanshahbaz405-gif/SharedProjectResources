@@ -7,7 +7,7 @@ on:
       - ".github/workflows/telegram-archive-reader.yml"
       - "services/telegram-bridge/**"
       - "services/document-api/**"
-      - "scripts/telegram_archive_reader.py"
+      - "scripts/**"
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
