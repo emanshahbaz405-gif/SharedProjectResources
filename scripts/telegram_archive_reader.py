@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 import zipfile
 from pathlib import Path, PurePosixPath
 
@@ -418,6 +419,44 @@ def extract_index_pages(path: Path):
         raise ValueError("text file exceeds indexing size limit")
     return split_text_pages(value, method), "step_partial" if method == "step_text_partial" else ("step" if ext in step_ext else "text")
 
+RETRYABLE_HTTP = {408, 425, 429, 500, 502, 503, 504}
+
+
+def post_archive_api(path, payload, timeout, error_prefix):
+    """Retry transient bridge failures and pace D1 writes to avoid burst-induced 503s."""
+    token = github_oidc_token()
+    last_error = None
+    for attempt in range(5):
+        try:
+            response = SESSION.post(
+                f"{BRIDGE_URL}{path}",
+                headers={"Authorization": f"Bearer {token}"},
+                json=payload,
+                timeout=timeout,
+            )
+        except requests.RequestException as exc:
+            last_error = f"{error_prefix}_network_error:{str(exc)[:180]}"
+            if attempt < 4:
+                time.sleep(min(2 ** attempt, 16))
+                continue
+            raise RuntimeError(last_error) from exc
+
+        if response.status_code == 401 and attempt < 4:
+            token = github_oidc_token()
+            continue
+        if response.status_code in RETRYABLE_HTTP and attempt < 4:
+            time.sleep(min(2 ** attempt, 16))
+            continue
+        if not response.ok:
+            raise RuntimeError(f"{error_prefix}_http_{response.status_code}:{response.text[:180]}")
+        result = response.json()
+        if not result.get("ok"):
+            raise RuntimeError(f"{error_prefix}_rejected:" + str(result.get("error", "unknown"))[:180])
+        time.sleep(0.2)
+        return result
+    raise RuntimeError(last_error or f"{error_prefix}_retry_exhausted")
+
+
 def index_file(item, oidc_token, channel):
     path = ROOT / item["path"]
     pages, kind = extract_index_pages(path)
@@ -439,7 +478,6 @@ def index_file(item, oidc_token, channel):
             segments.append(current)
     indexed_docs = []
     for segment in segments:
-        oidc_token = github_oidc_token()
         first_page = int(segment[0].get("page_number", 1))
         last_page = int(segment[-1].get("page_number", first_page))
         segment_name = item["name"]
@@ -457,19 +495,7 @@ def index_file(item, oidc_token, channel):
             "source_file_unique_id": segment_unique,
             "pages": segment,
         }
-        response = SESSION.post(f"{BRIDGE_URL}/archive-index",
-                                headers={"Authorization": f"Bearer {oidc_token}"},
-                                json=payload, timeout=(30, 180))
-        if response.status_code == 401:
-            oidc_token = github_oidc_token()
-            response = SESSION.post(f"{BRIDGE_URL}/archive-index",
-                                    headers={"Authorization": f"Bearer {oidc_token}"},
-                                    json=payload, timeout=(30, 180))
-        if not response.ok:
-            raise RuntimeError(f"archive_index_http_{response.status_code}:{response.text[:180]}")
-        result = response.json()
-        if not result.get("ok"):
-            raise RuntimeError("archive_index_rejected:" + str(result.get("error", "unknown"))[:180])
+        result = post_archive_api("/archive-index", payload, (30, 180), "archive_index")
         indexed_docs.append(result.get("document", {}))
     item["index_status"] = "indexed" if any(not d.get("duplicate") for d in indexed_docs) else "already_indexed"
     item["document_ids"] = [d.get("document_id") for d in indexed_docs if d.get("document_id")]
@@ -481,24 +507,12 @@ def index_file(item, oidc_token, channel):
     item["ocr_completed"] = kind.startswith("image_ocr") or (path.suffix.lower() == ".pdf" and kind == "pdf_ocr")
 
 def acknowledge_message(oidc_token, message_id, channel):
-    oidc_token = github_oidc_token()
-    response = SESSION.post(f"{BRIDGE_URL}/archive-ack",
-                            headers={"Authorization": f"Bearer {oidc_token}"},
-                            json={"message_id": str(message_id), "channel": channel},
-                            timeout=(30, 60))
-    if response.status_code == 401:
-        oidc_token = github_oidc_token()
-        response = SESSION.post(f"{BRIDGE_URL}/archive-ack",
-                                headers={"Authorization": f"Bearer {oidc_token}"},
-                                json={"message_id": str(message_id), "channel": channel},
-                                timeout=(30, 60))
-    if not response.ok:
-        raise RuntimeError(f"archive_ack_http_{response.status_code}:{response.text[:180]}")
-    result = response.json()
-    if not result.get("ok"):
-        raise RuntimeError("archive_ack_rejected:" + str(result.get("error", "unknown"))[:180])
-
-
+    post_archive_api(
+        "/archive-ack",
+        {"message_id": str(message_id), "channel": channel},
+        (30, 60),
+        "archive_ack",
+    )
 def main():
     oidc_token = github_oidc_token()
     channel = os.environ.get("TELEGRAM_CHANNEL", "SiteResourcesilianalif").lstrip("@")
