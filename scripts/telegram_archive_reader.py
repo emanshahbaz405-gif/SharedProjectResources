@@ -24,7 +24,7 @@ MAX_DEPTH = 3
 MAX_INDEX_TEXT = 1_000_000
 PDF_SEGMENT_TEXT = 500_000
 PDF_SEGMENT_PAGES = 80
-INDEXABLE = {".pdf", ".txt", ".md", ".csv", ".json", ".xml", ".yaml", ".yml", ".html", ".htm", ".ini", ".cfg", ".log", ".step", ".stp", ".igs", ".iges", ".dxf", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp"}
+INDEXABLE = {".pdf", ".txt", ".md", ".csv", ".json", ".xml", ".yaml", ".yml", ".html", ".htm", ".ini", ".cfg", ".log", ".step", ".stp", ".igs", ".iges", ".dxf", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp", ".patch", ".diff"}
 SESSION = requests.Session()
 
 def sha256(path):
@@ -429,7 +429,7 @@ def index_file(item, oidc_token, channel):
         first_page = int(segment[0].get("page_number", 1))
         last_page = int(segment[-1].get("page_number", first_page))
         segment_name = item["name"]
-        segment_unique = "archive:" + unique
+        segment_unique = "archive:" + unique + (":text-v2" if path.suffix.lower() in {".patch", ".diff"} else "")
         if path.suffix.lower() == ".pdf":
             segment_name = f"{item['name']} [pages {first_page}-{last_page}]"
             segment_unique += f":pages:{first_page}-{last_page}"
