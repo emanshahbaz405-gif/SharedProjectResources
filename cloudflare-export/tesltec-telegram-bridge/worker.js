@@ -226,7 +226,7 @@ async function ensureTelegramWebhook(env){
 export default {
  async scheduled(controller, env) {
   try { await ensureTelegramWebhook(env); } catch (e) { console.error("telegram_webhook_reconcile_failed", String(e?.message || e).slice(0,240)); }
-  await ensureProviderWebhooks(env);
+  // Bale and Rubika are managed by their dedicated ingress Workers; do not overwrite their webhooks here.
  },
  async fetch(request, env, ctx) {
   const url = new URL(request.url);
