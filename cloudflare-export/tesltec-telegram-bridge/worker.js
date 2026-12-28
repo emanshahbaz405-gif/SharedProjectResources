@@ -233,7 +233,9 @@ export default {
   ]) {
    try {
     if (!env.ADMIN_SECRET) throw new Error("admin_secret_missing");
-    const response = await fetch(endpoint, {method:"POST", headers:{authorization:"Bearer "+env.ADMIN_SECRET}});
+    const registrationToken = provider === "bale" ? env.BALE_BOT_TOKEN : env.RUBIKA_BOT_TOKEN;
+    if (!registrationToken) throw new Error(provider+"_bot_token_missing");
+    const response = await fetch(endpoint, {method:"POST", headers:{authorization:"Bearer "+registrationToken}});
     const result = await response.json().catch(()=>({}));
     if (!response.ok || !result.ok) throw new Error(String(result.error || response.status));
    } catch (e) {
