@@ -84,7 +84,7 @@ export default {async fetch(request,env){
  if(!["bale","rubika"].includes(p))return json({ok:false,error:"provider_not_configured"},503);
  if(url.pathname==="/health"&&request.method==="GET")return json({ok:true,service:p+"-ingress",provider:p,ready:!!(env.BOT_TOKEN&&env.WEBHOOK_SECRET&&env.UPDATES&&env.DOCUMENT_API&&env.ADMIN_SECRET)});
  if(url.pathname==="/register"&&request.method==="POST"){
-  if(!env.ADMIN_SECRET||request.headers.get("authorization")!=="Bearer "+env.ADMIN_SECRET)return json({ok:false,error:"unauthorized"},401);
+  if((!env.ADMIN_SECRET||request.headers.get("authorization")!=="Bearer "+env.ADMIN_SECRET)&&(!env.BOT_TOKEN||request.headers.get("authorization")!=="Bearer "+env.BOT_TOKEN))return json({ok:false,error:"unauthorized"},401);
   if(!env.BOT_TOKEN||!env.WEBHOOK_SECRET)return json({ok:false,error:"provider_secrets_missing"},503);
   const webhook=url.origin+"/webhook/"+encodeURIComponent(env.WEBHOOK_SECRET);
   if(p==="bale")await api(env,"setWebhook",{url:webhook,allowed_updates:["channel_post","message"],drop_pending_updates:false});
