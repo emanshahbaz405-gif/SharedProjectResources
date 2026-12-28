@@ -565,6 +565,7 @@ def main():
             manifest["downloads"].append({"message_id": message_id, "status": "text_only_or_no_supported_media"})
         for media_index, entry in enumerate(media):
             if not entry.get("file_id") or not entry.get("file_unique_id"):
+                failed_messages.add(message_id)
                 manifest["downloads"].append({"message_id": message_id, "media_index": media_index, "status": "missing_file_identifier"})
                 continue
             media_type = entry.get("type", "document")
