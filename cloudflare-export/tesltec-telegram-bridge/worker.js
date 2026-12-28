@@ -162,7 +162,8 @@ async function ensureProviderWebhooks(env){
   try{
    const markerKey="provider:webhook:rubika",markerUrl=base+"/rubika/webhook/[secret]";
    const savedRaw=await env.UPDATES.get(markerKey),saved=savedRaw?JSON.parse(savedRaw):null;
-   if(!saved||saved.url!==markerUrl){
+   const registrationStale=!saved?.registered_at||!Number.isFinite(Date.parse(saved.registered_at))||Date.now()-Date.parse(saved.registered_at)>60*60*1000;
+   if(!saved||saved.url!==markerUrl||registrationStale){
     let updates=[],nextOffset=null;
     if(!saved){
      const pending=await providerApi("rubika",env.RUBIKA_BOT_TOKEN,"getUpdates",{limit:100});
@@ -263,12 +264,20 @@ export default {
    return new Response(html,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"}});
   }
 
-  if((url.pathname.startsWith("/bale/webhook/")||url.pathname.startsWith("/rubika/webhook/"))&&request.method==="POST"){
+  if(url.pathname.startsWith("/bale/webhook/")||url.pathname.startsWith("/rubika/webhook/")){
    const provider=url.pathname.startsWith("/bale/")?"bale":"rubika";
-   console.log("provider_webhook_request",provider,request.method);
    const expected=provider==="bale"?env.BALE_WEBHOOK_SECRET:env.RUBIKA_WEBHOOK_SECRET;
    const supplied=decodeURIComponent(url.pathname.slice(("/"+provider+"/webhook/").length));
-   if(!expected||expected.length<32||supplied.length<32||!providerSafeEqual(supplied,expected))return json({ok:false},401);
+   const authOk=!!(expected&&expected.length>=32&&supplied.length>=32&&providerSafeEqual(supplied,expected));
+   await env.UPDATES.put("provider-webhook-attempt:"+provider,JSON.stringify({
+    provider,received_at:new Date().toISOString(),method:request.method,
+    path_segment_present:supplied.length>0,auth_ok:authOk,
+    secret_configured:!!expected,content_type:request.headers.get("content-type"),
+    content_length:request.headers.get("content-length")
+   }),{expirationTtl:2592000});
+   if(request.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);
+   console.log("provider_webhook_request",provider,request.method);
+   if(!authOk)return json({ok:false},401);
    const diagKey="provider-webhook-last:"+provider;
    const diag={provider,received_at:new Date().toISOString(),content_type:request.headers.get("content-type"),content_length:request.headers.get("content-length")};
    let body;try{body=await request.json()}catch(e){
