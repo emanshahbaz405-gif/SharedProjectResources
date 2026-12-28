@@ -232,7 +232,6 @@ export default {
    ["rubika", "https://tesltec-rubika-ingress.ilia-ghasemipor.workers.dev/register"]
   ]) {
    try {
-    if (!env.ADMIN_SECRET) throw new Error("admin_secret_missing");
     const registrationToken = provider === "bale" ? env.BALE_BOT_TOKEN : env.RUBIKA_BOT_TOKEN;
     if (!registrationToken) throw new Error(provider+"_bot_token_missing");
     const response = await fetch(endpoint, {method:"POST", headers:{authorization:"Bearer "+registrationToken}});
