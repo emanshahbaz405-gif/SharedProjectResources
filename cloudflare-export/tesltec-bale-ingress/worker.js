@@ -79,7 +79,17 @@ async function handle(raw,env){
  await env.UPDATES.put(key,JSON.stringify({...record,status:result.status,result,processed_at:new Date().toISOString()}),{expirationTtl:2592000});
  return result;
 }
-export default {async fetch(request,env){
+export default {
+ async scheduled(controller,env){
+  const p=env.PROVIDER;
+  if(!["bale","rubika"].includes(p)||!env.BOT_TOKEN||!env.WEBHOOK_SECRET)throw new Error("provider_registration_secrets_missing");
+  const publicBase=p==="bale"?"https://tesltec-bale-ingress.ilia-ghasemipor.workers.dev":"https://tesltec-rubika-ingress.ilia-ghasemipor.workers.dev";
+  const webhook=publicBase+"/webhook/"+encodeURIComponent(env.WEBHOOK_SECRET);
+  if(p==="bale")await api(env,"setWebhook",{url:webhook,allowed_updates:["channel_post","message"],drop_pending_updates:false});
+  else await api(env,"updateBotEndpoints",{url,type:"ReceiveUpdate"});
+  await env.UPDATES.put("provider:webhook:"+p,JSON.stringify({registered_at:new Date().toISOString(),url:publicBase+"/webhook/[secret]"}),{expirationTtl:31536000});
+ },
+ async fetch(request,env){
  const p=env.PROVIDER,url=new URL(request.url);
  if(!["bale","rubika"].includes(p))return json({ok:false,error:"provider_not_configured"},503);
  if(url.pathname==="/health"&&request.method==="GET")return json({ok:true,service:p+"-ingress",provider:p,ready:!!(env.BOT_TOKEN&&env.WEBHOOK_SECRET&&env.UPDATES&&env.DOCUMENT_API&&env.ADMIN_SECRET)});
