@@ -226,7 +226,20 @@ async function ensureTelegramWebhook(env){
 export default {
  async scheduled(controller, env) {
   try { await ensureTelegramWebhook(env); } catch (e) { console.error("telegram_webhook_reconcile_failed", String(e?.message || e).slice(0,240)); }
-  // Bale and Rubika are managed by their dedicated ingress Workers; do not overwrite their webhooks here.
+  // Reconcile dedicated provider ingress endpoints without routing provider traffic through this Worker.
+  for (const [provider, endpoint] of [
+   ["bale", "https://tesltec-bale-ingress.ilia-ghasemipor.workers.dev/register"],
+   ["rubika", "https://tesltec-rubika-ingress.ilia-ghasemipor.workers.dev/register"]
+  ]) {
+   try {
+    if (!env.ADMIN_SECRET) throw new Error("admin_secret_missing");
+    const response = await fetch(endpoint, {method:"POST", headers:{authorization:"Bearer "+env.ADMIN_SECRET}});
+    const result = await response.json().catch(()=>({}));
+    if (!response.ok || !result.ok) throw new Error(String(result.error || response.status));
+   } catch (e) {
+    console.error(provider+"_webhook_reconcile_failed", String(e?.message || e).slice(0,200));
+   }
+  }
  },
  async fetch(request, env, ctx) {
   const url = new URL(request.url);
