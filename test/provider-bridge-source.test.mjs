@@ -14,6 +14,10 @@ test("provider bridge worker parses and exposes both provider webhook routes", a
   assert.match(source, /updateBotEndpoints/);
   assert.match(source, /provider_webhook_request/);
   assert.match(source, /provider_webhook_processed/);
+  assert.match(source, /provider-webhook-attempt:/);
+  assert.match(source, /method_not_allowed/);
+  assert.match(source, /registrationStale/);
+  assert.match(source, /60\*60\*1000/);
   assert.match(source, /raw\?\.inline_message\|\|u\?\.inline_message/);
   assert.match(source, /inner\?\.new_message\|\|body\?\.inline_message/);
   assert.match(source, /setWebhook/);
