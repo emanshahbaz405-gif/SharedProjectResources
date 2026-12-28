@@ -1,0 +1,126 @@
+const MAX=20*1024*1024;
+const json=(v,s=200)=>new Response(JSON.stringify(v),{status:s,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
+const eq=(a,b)=>{const x=new TextEncoder().encode(String(a)),y=new TextEncoder().encode(String(b));let d=x.length^y.length;for(let i=0;i<Math.max(x.length,y.length);i++)d|=(x[i]||0)^(y[i]||0);return d===0};
+const canon=v=>String(v||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+async function api(env,method,payload={}){
+ const p=env.PROVIDER,base=p==="bale"?"https://tapi.bale.ai/bot"+encodeURIComponent(env.BOT_TOKEN)+"/":"https://botapi.rubika.ir/v3/"+encodeURIComponent(env.BOT_TOKEN)+"/";
+ const r=await fetch(base+method,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
+ const j=await r.json().catch(()=>({}));
+ if(!r.ok)throw Error(p+"_"+method+"_http_"+r.status);
+ if(p==="bale"?!j.ok:j.status!=="OK")throw Error(p+"_"+method+"_failed");
+ return p==="bale"?j.result:j.data;
+}
+function parts(p,raw){
+ const u=p==="rubika"?(raw?.update||raw):raw;
+ if(p==="bale"){
+  const m=u?.channel_post||u?.message;if(!m?.chat||m.message_id==null)return null;
+  const f=m.document||m.video||m.audio||m.voice||m.animation||(Array.isArray(m.photo)?[...m.photo].reverse().find(x=>x?.file_id):null);
+  return {raw:u,message:m,chat:String(m.chat.id),title:m.chat.title||null,username:m.chat.username||null,id:String(m.message_id),file:f?{id:f.file_id,name:f.file_name||null,mime:f.mime_type||(m.photo?"image/jpeg":null),size:f.file_size||null}:null};
+ }
+ const m=u?.new_message||raw?.inline_message||u?.inline_message,chat=u?.chat_id??m?.chat_id;
+ if(!m||!chat||(u?.type!=="NewMessage"&&!raw?.inline_message&&!u?.inline_message))return null;
+ const f=m.file||m.document||null;
+ return {raw:u,message:m,chat:String(chat),title:null,username:null,id:String(m.message_id||""),file:f?{id:f.file_id,name:f.file_name||f.name||null,mime:f.mime_type||null,size:f.size||f.file_size||null}:null};
+}
+async function download(p,env,f){
+ let url;
+ if(p==="bale"){
+  const meta=await api(env,"getFile",{file_id:f.id});if(!meta?.file_path)throw Error("bale_getfile_path_missing");
+  url="https://tapi.bale.ai/file/bot"+encodeURIComponent(env.BOT_TOKEN)+"/"+String(meta.file_path).replace(/^\/+/, "").split("/").map(encodeURIComponent).join("/");
+ }else{
+  const meta=await api(env,"getFile",{file_id:f.id});url=meta?.download_url;
+  if(typeof url!=="string")throw Error("rubika_download_url_missing");
+  const u=new URL(url),raw=await env.UPDATES.get("provider-download-hosts:rubika"),hosts=raw?JSON.parse(raw):[];
+  if(u.protocol!=="https:"||u.username||u.password||(u.port&&u.port!=="443"))throw Error("rubika_download_url_not_allowed");
+  if(!hosts.includes(u.hostname.toLowerCase())){
+   await env.UPDATES.put("provider-host-pending:rubika:"+u.hostname.toLowerCase(),JSON.stringify({provider:p,host:u.hostname.toLowerCase(),seen_at:new Date().toISOString()}),{expirationTtl:2592000});
+   return {pendingHost:u.hostname.toLowerCase()};
+  }
+ }
+ const u=new URL(url);
+ if(u.protocol!=="https:"||u.username||u.password||(u.port&&u.port!=="443")||(p==="bale"&&u.hostname!=="tapi.bale.ai"))throw Error("download_url_not_allowed");
+ const r=await fetch(url,{redirect:"error"});if(!r.ok)throw Error(p+"_download_http_"+r.status);
+ const declared=Number(r.headers.get("content-length"));if(Number.isFinite(declared)&&declared>MAX)throw Error("attachment_too_large");
+ const reader=r.body?.getReader();let chunks=[],size=0;
+ if(reader){while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>MAX){await reader.cancel();throw Error("attachment_too_large")}chunks.push(value)}}
+ else {const b=new Uint8Array(await r.arrayBuffer());size=b.length;chunks=[b];}
+ const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length}
+ return {bytes};
+}
+async function ingest(p,env,x){
+ const done="provider-done:"+p+":"+x.chat+":"+x.id+":"+(x.file?.id||"no-file");
+ if(await env.UPDATES.get(done))return {status:"duplicate"};
+ if(!x.file?.id)return {status:"no_file"};
+ if((x.file.mime||"").toLowerCase()!=="application/pdf"&&!String(x.file.name||"").toLowerCase().endsWith(".pdf"))return {status:"ignored_non_pdf"};
+ if(Number(x.file.size||0)>MAX)throw Error("pdf_exceeds_20_mib");
+ const got=await download(p,env,x.file);if(got.pendingHost)return {status:"download_host_approval_required",host:got.pendingHost};
+ const b=got.bytes;if(b.length<5||b[0]!==37||b[1]!==80||b[2]!==68||b[3]!==70||b[4]!==45)throw Error("downloaded_file_not_pdf");
+ if(!env.DOCUMENT_API||!env.DOCUMENT_API_SECRET)throw Error("document_api_binding_or_secret_missing");
+ const req=new Request("https://document-api.internal/internal/ingest",{method:"POST",headers:{authorization:"Bearer "+env.DOCUMENT_API_SECRET,"content-type":"application/pdf","x-source-provider":p,"x-source-channel":x.chat,"x-source-message-id":x.id,"x-source-file-unique-id":x.file.id,"x-file-name":encodeURIComponent(x.file.name||p+"-document.pdf")},body:b});
+ const response=await env.DOCUMENT_API.fetch(req),raw=await response.text();let result;try{result=JSON.parse(raw)}catch{result={error:raw.slice(0,200)}}
+ if(!response.ok||!result.ok)throw Error("document_api_ingest_failed:"+response.status+":"+String(result.error||"unknown").slice(0,160));
+ await env.UPDATES.put(done,JSON.stringify({status:"success",provider:p,chat_id:x.chat,message_id:x.id,ingested_at:new Date().toISOString()}),{expirationTtl:7776000});
+ return {status:"success",result};
+}
+async function handle(raw,env){
+ const p=env.PROVIDER,x=parts(p,raw);if(!x||!x.chat||!x.id)return {status:"ignored_invalid_update"};
+ const key="provider-event:"+p+":"+encodeURIComponent(x.chat)+":"+encodeURIComponent(x.id)+":"+encodeURIComponent(x.file?.id||"none");
+ const record={provider:p,received_at:new Date().toISOString(),chat_id:x.chat,title:x.title,username:x.username,message_id:x.id,file:x.file,raw};
+ await env.UPDATES.put(key,JSON.stringify(record),{expirationTtl:2592000});
+ let title=x.title,username=x.username;
+ if(!title&&!username&&p==="rubika"){try{const c=await api(env,"getChat",{chat_id:x.chat});title=c?.chat?.title||c?.chat?.name||null;username=c?.chat?.username||null}catch{}}
+ const allowKey="provider-allowed-chat:"+p+":"+x.chat;
+ if([title,username].some(v=>canon(v)===canon("Site Resources IlianaLift.ir")))await env.UPDATES.put(allowKey,JSON.stringify({provider:p,chat_id:x.chat,approved_by:"verified_channel_identity",approved_at:new Date().toISOString(),title,username}),{expirationTtl:31536000});
+ if(!(await env.UPDATES.get(allowKey))){
+  await env.UPDATES.put("provider-pending-chat:"+p+":"+x.chat,JSON.stringify({provider:p,chat_id:x.chat,title,username,last_message_id:x.id,seen_at:new Date().toISOString()}),{expirationTtl:2592000});
+  return {status:"chat_approval_required",chat_id:x.chat,title,username};
+ }
+ const result=await ingest(p,env,x);
+ await env.UPDATES.put(key,JSON.stringify({...record,status:result.status,result,processed_at:new Date().toISOString()}),{expirationTtl:2592000});
+ return result;
+}
+export default {async fetch(request,env){
+ const p=env.PROVIDER,url=new URL(request.url);
+ if(!["bale","rubika"].includes(p))return json({ok:false,error:"provider_not_configured"},503);
+ if(url.pathname==="/health"&&request.method==="GET")return json({ok:true,service:p+"-ingress",provider:p,ready:!!(env.BOT_TOKEN&&env.WEBHOOK_SECRET&&env.UPDATES&&env.DOCUMENT_API&&env.DOCUMENT_API_SECRET)});
+ if(url.pathname==="/register"&&request.method==="POST"){
+  if(!env.ADMIN_SECRET||request.headers.get("authorization")!=="Bearer "+env.ADMIN_SECRET)return json({ok:false,error:"unauthorized"},401);
+  if(!env.BOT_TOKEN||!env.WEBHOOK_SECRET)return json({ok:false,error:"provider_secrets_missing"},503);
+  const webhook=url.origin+"/webhook/"+encodeURIComponent(env.WEBHOOK_SECRET);
+  if(p==="bale")await api(env,"setWebhook",{url:webhook,allowed_updates:["channel_post","message"],drop_pending_updates:false});
+  else await api(env,"updateBotEndpoints",{url,type:"ReceiveUpdate"});
+  await env.UPDATES.put("provider:webhook:"+p,JSON.stringify({registered_at:new Date().toISOString(),url:url.origin+"/webhook/[secret]"}),{expirationTtl:31536000});
+  return json({ok:true,provider:p,webhook:url.origin+"/webhook/[redacted]",registered:true});
+ }
+ if(url.pathname.startsWith("/webhook/")){
+  if(request.method==="HEAD")return new Response(null,{status:200,headers:{"cache-control":"no-store"}});
+  if(request.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);
+  let supplied;try{supplied=decodeURIComponent(url.pathname.slice("/webhook/".length))}catch{return json({ok:false},401)}
+  if(!env.WEBHOOK_SECRET||env.WEBHOOK_SECRET.length<32||supplied.length<32||!eq(supplied,env.WEBHOOK_SECRET))return json({ok:false},401);
+  let body;try{body=await request.json()}catch{return json({ok:false,error:"invalid_json"},400)}
+  await env.UPDATES.put("provider-webhook-attempt:"+p,JSON.stringify({provider:p,received_at:new Date().toISOString(),method:"POST",auth_ok:true,content_type:request.headers.get("content-type"),content_length:request.headers.get("content-length")}),{expirationTtl:2592000});
+  try{const result=await handle(body,env);await env.UPDATES.put("provider-webhook-last:"+p,JSON.stringify({provider:p,received_at:new Date().toISOString(),processing_status:result.status,result}),{expirationTtl:2592000});return json({ok:true,provider:p,result})}
+  catch(e){const error=String(e?.message||e).slice(0,220);await env.UPDATES.put("provider-webhook-last:"+p,JSON.stringify({provider:p,received_at:new Date().toISOString(),processing_status:"failed",error}),{expirationTtl:2592000});console.error(p+"_webhook_failed",error);return json({ok:false,error},200)}
+ }
+ if(url.pathname==="/allow-chat"&&request.method==="POST"){
+  if(!env.ADMIN_SECRET||request.headers.get("authorization")!=="Bearer "+env.ADMIN_SECRET)return json({ok:false,error:"unauthorized"},401);
+  let b;try{b=await request.json()}catch{return json({ok:false,error:"invalid_json"},400)}
+  const chat=String(b.chat_id||"");if(!chat)return json({ok:false,error:"chat_id_required"},400);
+  await env.UPDATES.put("provider-allowed-chat:"+p+":"+chat,JSON.stringify({provider:p,chat_id:chat,approved_by:"admin",approved_at:new Date().toISOString()}),{expirationTtl:31536000});
+  return json({ok:true,provider:p,chat_id:chat,approved:true});
+ }
+ if(url.pathname==="/allow-download-host"&&request.method==="POST"&&p==="rubika"){
+  if(!env.ADMIN_SECRET||request.headers.get("authorization")!=="Bearer "+env.ADMIN_SECRET)return json({ok:false,error:"unauthorized"},401);
+  let b;try{b=await request.json()}catch{return json({ok:false,error:"invalid_json"},400)}
+  const host=String(b.host||"").toLowerCase();if(!/^([a-z0-9-]+\.)*[a-z0-9-]+$/.test(host))return json({ok:false,error:"invalid_host"},400);
+  const hosts=JSON.parse(await env.UPDATES.get("provider-download-hosts:rubika")||"[]");if(!hosts.includes(host))hosts.push(host);
+  await env.UPDATES.put("provider-download-hosts:rubika",JSON.stringify(hosts),{expirationTtl:31536000});
+  return json({ok:true,provider:p,allowed_host:host});
+ }
+ if(url.pathname==="/status"&&request.method==="GET"){
+  if(!env.ADMIN_SECRET||request.headers.get("authorization")!=="Bearer "+env.ADMIN_SECRET)return json({ok:false,error:"unauthorized"},401);
+  const last=await env.UPDATES.get("provider-webhook-last:"+p),health=await env.UPDATES.get("provider:webhook:"+p);
+  return json({ok:true,provider:p,webhook:health?JSON.parse(health):null,last_event:last?JSON.parse(last):null});
+ }
+ return json({ok:false,error:"not_found"},404);
+}};
