@@ -203,8 +203,17 @@ def download_file(oidc_token, message_id, target, file_unique_id=None):
         raise RuntimeError("empty_telegram_download")
     return target.stat().st_size
 
+_MTPROTO_CONFIG_CACHE = None
+_MTPROTO_CONFIG_ERROR = None
+
+
 def get_mtproto_config(oidc_token):
-    """Fetch short-lived Telegram MTProto credentials from the OIDC-protected bridge."""
+    """Fetch MTProto credentials once per run; cache permanent missing-secret failures."""
+    global _MTPROTO_CONFIG_CACHE, _MTPROTO_CONFIG_ERROR
+    if _MTPROTO_CONFIG_CACHE is not None:
+        return _MTPROTO_CONFIG_CACHE
+    if _MTPROTO_CONFIG_ERROR is not None:
+        raise RuntimeError(_MTPROTO_CONFIG_ERROR)
     token = github_oidc_token()
     response = SESSION.get(
         f"{BRIDGE_URL}/archive-mtproto-config",
@@ -223,10 +232,15 @@ def get_mtproto_config(oidc_token):
             reason = response.json().get("error", "mtproto_config_unavailable")
         except Exception:
             reason = "mtproto_config_unavailable"
-        raise RuntimeError(f"{reason}_http_{response.status_code}")
+        error = f"{reason}_http_{response.status_code}"
+        if reason in {"telegram_mtproto_credentials_not_configured", "telegram_mtproto_api_id_invalid"}:
+            _MTPROTO_CONFIG_ERROR = error
+        raise RuntimeError(error)
     config = response.json()
     if not config.get("api_id") or not config.get("api_hash") or not config.get("bot_token"):
-        raise RuntimeError("telegram_mtproto_credentials_incomplete")
+        _MTPROTO_CONFIG_ERROR = "telegram_mtproto_credentials_incomplete"
+        raise RuntimeError(_MTPROTO_CONFIG_ERROR)
+    _MTPROTO_CONFIG_CACHE = config
     return config
 
 
