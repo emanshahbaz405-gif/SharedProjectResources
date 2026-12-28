@@ -275,6 +275,7 @@ export default {
     secret_configured:!!expected,content_type:request.headers.get("content-type"),
     content_length:request.headers.get("content-length")
    }),{expirationTtl:2592000});
+   if(request.method==="HEAD")return new Response(null,{status:200,headers:{"cache-control":"no-store"}});
    if(request.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);
    console.log("provider_webhook_request",provider,request.method);
    if(!authOk)return json({ok:false},401);
