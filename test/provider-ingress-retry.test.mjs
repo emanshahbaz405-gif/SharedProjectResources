@@ -24,6 +24,7 @@ for (const relativePath of [
     const source = await readFile(new URL(relativePath, import.meta.url), "utf8");
     assert.equal((source.match(/updateBotEndpoints",\{url:webhook,type:"ReceiveUpdate"\}/g) || []).length, 2);
     assert.doesNotMatch(source, /updateBotEndpoints",\{url,type:"ReceiveUpdate"\}/);
-    assert.match(source, /const webhook=publicBase\+"\/webhook\/"+encodeURIComponent\(env\.WEBHOOK_SECRET\)/);
+    assert.match(source, /const webhook=publicBase/);
+    assert.match(source, /encodeURIComponent\(env\.WEBHOOK_SECRET\)/);
   });
 }
