@@ -92,3 +92,14 @@ for (const [provider, worker, update] of [
     assert.equal(response.status, 401);
   });
 }
+
+for (const [provider, worker] of [["bale", baleIngress], ["rubika", rubikaIngress]]) {
+  test(provider + " webhook HEAD probe validates the same secret as POST", async () => {
+    const secret = "h".repeat(43);
+    const env = { PROVIDER: provider, WEBHOOK_SECRET: secret, UPDATES: memoryKV() };
+    const accepted = await worker.fetch(new Request("https://worker.example/webhook/" + encodeURIComponent(secret), { method: "HEAD" }), env);
+    const rejected = await worker.fetch(new Request("https://worker.example/webhook/wrong", { method: "HEAD" }), env);
+    assert.equal(accepted.status, 200);
+    assert.equal(rejected.status, 401);
+  });
+}
