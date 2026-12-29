@@ -18,5 +18,9 @@ test("provider ingress Workers parse and use validated manual redirects", async 
     assert.doesNotMatch(source, /redirect:"error"/);
     assert.match(source, /download_redirect_limit_exceeded/);
     assert.match(source, /provider-host-pending:rubika:/);
+    assert.match(source, /env\.DOCUMENT_API_SECRET/);
+    assert.doesNotMatch(source, /authorization:"Bearer "\+env\.ADMIN_SECRET,"content-type":"application\/pdf"/);
+    assert.match(source, /async function retryPending\(p,env\)/);
+    assert.match(source, /provider-retry-count:/);
   }
 });
