@@ -60,7 +60,31 @@ jobs:
           RUN_STATUS: running
         run: |
           TOKEN=$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=shared-project-resources-archive" | python -c 'import json,sys; print(json.load(sys.stdin)["value"])')
-          PAYLOAD=$(jq -n --arg status "$RUN_STATUS" --arg run_id "$GITHUB_RUN_ID" --arg run_number "$GITHUB_RUN_NUMBER" --arg run_attempt "$GITHUB_RUN_ATTEMPT" --arg commit_sha "$GITHUB_SHA" --arg event "$GITHUB_EVENT_NAME" '{status:$status,run_id:$run_id,run_number:$run_number,run_attempt:$run_attempt,commit_sha:$commit_sha,event:$event}')
+          FAILED_ITEMS=0
+          DOWNLOADED_ITEMS=0
+          INDEXED_ITEMS=0
+          if [ -f work/manifest.json ]; then
+            METRICS=$(python - <<'PY'
+          import json
+          from pathlib import Path
+          data=json.loads(Path("work/manifest.json").read_text(encoding="utf-8"))
+          downloads=data.get("downloads",[])
+          files=data.get("files",[])
+          failed_downloads=sum(1 for x in downloads if x.get("status") not in {"downloaded","text_only_or_no_supported_media"})
+          failed_index=sum(1 for x in files if x.get("index_status")=="failed")
+          print(json.dumps({
+              "failed_items": failed_downloads+failed_index,
+              "downloaded_items": sum(1 for x in downloads if x.get("status")=="downloaded"),
+              "indexed_items": sum(1 for x in files if x.get("index_status") in {"indexed","already_indexed"})
+          }))
+          PY
+            )
+            FAILED_ITEMS=$(echo "$METRICS" | jq -r '.failed_items')
+            DOWNLOADED_ITEMS=$(echo "$METRICS" | jq -r '.downloaded_items')
+            INDEXED_ITEMS=$(echo "$METRICS" | jq -r '.indexed_items')
+          fi
+          if [ "$RUN_STATUS" = "success" ] && [ "$FAILED_ITEMS" -gt 0 ]; then RUN_STATUS=partial; fi
+          PAYLOAD=$(jq -n --arg status "$RUN_STATUS" --arg run_id "$GITHUB_RUN_ID" --arg run_number "$GITHUB_RUN_NUMBER" --arg run_attempt "$GITHUB_RUN_ATTEMPT" --arg commit_sha "$GITHUB_SHA" --arg event "$GITHUB_EVENT_NAME" --argjson failed_items "$FAILED_ITEMS" --argjson downloaded_items "$DOWNLOADED_ITEMS" --argjson indexed_items "$INDEXED_ITEMS" '{status:$status,run_id:$run_id,run_number:$run_number,run_attempt:$run_attempt,commit_sha:$commit_sha,event:$event,failed_items:$failed_items,downloaded_items:$downloaded_items,indexed_items:$indexed_items}')
           curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data "$PAYLOAD" "$BRIDGE_URL/archive-run-status"
 
       - name: Validate archive reader and MTProto fallback
