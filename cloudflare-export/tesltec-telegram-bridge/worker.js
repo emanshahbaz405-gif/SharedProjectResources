@@ -484,7 +484,7 @@ export default {
   if(url.pathname==="/archive-mtproto-config"&&request.method==="GET"){
    if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
    if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_API_ID||!env.TELEGRAM_API_HASH)return json({ok:false,error:"telegram_mtproto_credentials_not_configured"},503);
-   if(!/^\\d+$/.test(String(env.TELEGRAM_API_ID)))return json({ok:false,error:"telegram_mtproto_api_id_invalid"},503);
+   if(!/^\d+$/.test(String(env.TELEGRAM_API_ID)))return json({ok:false,error:"telegram_mtproto_api_id_invalid"},503);
    return json({ok:true,api_id:String(env.TELEGRAM_API_ID),api_hash:String(env.TELEGRAM_API_HASH),bot_token:String(env.TELEGRAM_BOT_TOKEN)});
   }
 
@@ -494,7 +494,7 @@ export default {
    const status=String(body.status||"");
    const runId=String(body.run_id||""),runNumber=String(body.run_number||""),runAttempt=String(body.run_attempt||"");
    const sha=String(body.commit_sha||"");
-   if(!["running","success","failure","cancelled"].includes(status)||!/^\\d+$/.test(runId)||!/^\\d+$/.test(runNumber)||!/^\\d+$/.test(runAttempt)||! /^[a-f0-9]{40}$/i.test(sha))return json({ok:false,error:"invalid_archive_run_status"},400);
+   if(!["running","success","failure","cancelled"].includes(status)||!/^\d+$/.test(runId)||!/^\d+$/.test(runNumber)||!/^\d+$/.test(runAttempt)||! /^[a-f0-9]{40}$/i.test(sha))return json({ok:false,error:"invalid_archive_run_status"},400);
    const record={status,run_id:runId,run_number:runNumber,run_attempt:runAttempt,commit_sha:sha,event:String(body.event||"unknown").slice(0,40),updated_at:new Date().toISOString(),completed_at:status==="running"?null:new Date().toISOString()};
    await env.UPDATES.put("telegram-archive-run-last",JSON.stringify(record),{expirationTtl:2592000});
    return json({ok:true,archive_run:record});
