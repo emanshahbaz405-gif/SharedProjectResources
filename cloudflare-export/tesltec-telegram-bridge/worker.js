@@ -254,7 +254,7 @@ async function retryPendingTelegramPdfs(env){
    const metaResponse=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/getFile?file_id="+encodeURIComponent(doc.file_id));
    const meta=await metaResponse.json().catch(()=>({}));
    if(!metaResponse.ok||!meta.ok||!meta.result?.file_path)throw new Error("telegram_getfile_failed:"+String(meta.description||metaResponse.status));
-   const fileResponse=await fetch("https://api.telegram.org/file/bot"+env.TELEGRAM_BOT_TOKEN+"/"+meta.result.file_path,{redirect:"error"});
+   const fileResponse=await fetch("https://api.telegram.org/file/bot"+env.TELEGRAM_BOT_TOKEN+"/"+meta.result.file_path);
    if(!fileResponse.ok)throw new Error("telegram_download_failed:"+fileResponse.status);
    const bytes=new Uint8Array(await fileResponse.arrayBuffer());
    if(!bytes.length||bytes.length>max)throw new Error("pdf_size_out_of_range:"+bytes.length);
