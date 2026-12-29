@@ -48,3 +48,47 @@ test("Rubika receiver recognizes the documented receiveUpdate NewMessage envelop
   assert.match(source, /u\?\.new_message/);
   assert.match(source, /u\?\.type!=="NewMessage"/);
 });
+
+import baleIngress from "../cloudflare-export/tesltec-bale-ingress/worker.js";
+import rubikaIngress from "../cloudflare-export/tesltec-rubika-ingress/worker.js";
+
+function memoryKV(initial = {}) {
+  const values = new Map(Object.entries(initial));
+  return {
+    values,
+    async get(key) { return values.get(key) ?? null; },
+    async put(key, value) { values.set(key, String(value)); }
+  };
+}
+
+for (const [provider, worker, update] of [
+  ["bale", baleIngress, { update_id: 1, message: { message_id: 1, chat: { id: 123, type: "private" }, text: "contract test" } }],
+  ["rubika", rubikaIngress, { update: { type: "NewMessage", chat_id: "rubika-chat", new_message: { message_id: "rubika-message", text: "contract test", sender_type: "User" } } }]
+]) {
+  test(provider + " webhook accepts the documented update envelope with a long configured secret", async () => {
+    const secret = "s".repeat(43);
+    const chat = provider === "bale" ? "123" : "rubika-chat";
+    const kv = memoryKV({ ["provider-allowed-chat:" + provider + ":" + chat]: JSON.stringify({ approved: true }) });
+    const env = { PROVIDER: provider, WEBHOOK_SECRET: secret, UPDATES: kv };
+    const response = await worker.fetch(new Request("https://worker.example/webhook/" + encodeURIComponent(secret), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(update)
+    }), env);
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.result.status, "no_file");
+    assert.ok(kv.values.has("provider-webhook-attempt:" + provider));
+  });
+
+  test(provider + " webhook rejects a short or mismatched secret on POST", async () => {
+    const env = { PROVIDER: provider, WEBHOOK_SECRET: "s".repeat(43), UPDATES: memoryKV() };
+    const response = await worker.fetch(new Request("https://worker.example/webhook/short", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(update)
+    }), env);
+    assert.equal(response.status, 401);
+  });
+}
