@@ -23,7 +23,7 @@ test("provider ingress Workers parse and use validated manual redirects", async 
     assert.match(source, /async function retryPending\(p,env\)/);
     assert.match(source, /provider-retry-count:/);
     assert.match(source, /provider-webhook-last:\\"\+p/);
-    assert.match(source, /source:\\"scheduled_retry\\"/);
+    assert.match(source, /source:"scheduled_retry"/);
     const retryIndex = source.indexOf("await retryPending(p,env);");
     const registerMarker = relativePath.includes("bale") ? 'await api(env,"setWebhook"' : 'await api(env,"updateBotEndpoints"';
     const registerIndex = source.indexOf(registerMarker);
