@@ -127,6 +127,7 @@ export default {
  async scheduled(controller,env){
   const p=env.PROVIDER;
   if(!["bale","rubika"].includes(p)||!env.BOT_TOKEN||!env.WEBHOOK_SECRET)throw new Error("provider_registration_secrets_missing");
+  await retryPending(p,env);
   const publicBase=p==="bale"?"https://tesltec-bale-ingress.ilia-ghasemipor.workers.dev":"https://tesltec-rubika-ingress.ilia-ghasemipor.workers.dev";
   const webhook=publicBase+"/webhook/"+encodeURIComponent(env.WEBHOOK_SECRET);
   if(p==="bale"){
@@ -135,7 +136,6 @@ export default {
    if(info?.url!==webhook)throw Error("bale_webhook_verification_mismatch");
   }else await api(env,"updateBotEndpoints",{url:webhook,type:"ReceiveUpdate"});
   await env.UPDATES.put("provider:webhook:"+p,JSON.stringify({registered_at:new Date().toISOString(),url:publicBase+"/webhook/[secret]"}),{expirationTtl:31536000});
-  await retryPending(p,env);
  },
  async fetch(request,env){
  const p=env.PROVIDER,url=new URL(request.url);
