@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/telegram-archive-reader.yml"
+      - "cloudflare-export/tesltec-telegram-bridge/**"
       - "services/telegram-bridge/**"
       - "services/document-api/**"
       - "scripts/**"
@@ -53,6 +54,9 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install --disable-pip-version-check "requests==2.32.5" "pypdf>=5.0,<6" "cryptography>=3.1" "cadquery-ocp-novtk==8.0.1.1.0" "faster-whisper==1.1.1" "telethon==1.45.0"
+
+      - name: Validate Telegram bridge Worker syntax
+        run: node --input-type=module --check < cloudflare-export/tesltec-telegram-bridge/worker.js
 
       - name: Validate archive reader and MTProto fallback
         run: |
