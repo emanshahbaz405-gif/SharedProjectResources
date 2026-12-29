@@ -1,0 +1,22 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+
+const workers = [
+  "../cloudflare-export/tesltec-bale-ingress/worker.js",
+  "../cloudflare-export/tesltec-rubika-ingress/worker.js"
+];
+
+test("provider ingress Workers parse and use validated manual redirects", async () => {
+  for (const relativePath of workers) {
+    const url = new URL(relativePath, import.meta.url);
+    const source = await readFile(url, "utf8");
+    const checked = spawnSync(process.execPath, ["--check", url.pathname], { encoding: "utf8" });
+    assert.equal(checked.status, 0, checked.stderr || checked.stdout || relativePath + " syntax check failed");
+    assert.match(source, /redirect:"manual"/);
+    assert.doesNotMatch(source, /redirect:"error"/);
+    assert.match(source, /download_redirect_limit_exceeded/);
+    assert.match(source, /provider-host-pending:rubika:/);
+  }
+});
