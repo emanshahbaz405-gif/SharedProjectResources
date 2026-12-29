@@ -223,9 +223,66 @@ async function ensureTelegramWebhook(env){
  return status;
 }
 
+
+async function retryPendingTelegramPdfs(env){
+ const summary={checked_at:new Date().toISOString(),scanned:0,retried:0,succeeded:0,failed:0,skipped:0};
+ if(!env.UPDATES||!env.TELEGRAM_BOT_TOKEN||!env.DOCUMENT_API_SECRET||!env.DOCUMENT_API||typeof env.DOCUMENT_API.fetch!=="function"){
+  summary.error="telegram_pdf_retry_dependencies_missing";
+  await env.UPDATES?.put("telegram-pdf-retry-last",JSON.stringify(summary),{expirationTtl:2592000});
+  return summary;
+ }
+ const list=await env.UPDATES.list({prefix:"update:",limit:1000});
+ for(const key of list.keys){
+  let record;try{record=JSON.parse(await env.UPDATES.get(key.name));}catch{continue;}
+  const msg=record?.message,doc=msg?.document;
+  const isPdf=!!(doc?.file_id&&(doc.mime_type==="application/pdf"||String(doc.file_name||"").toLowerCase().endsWith(".pdf")));
+  if(!isPdf||msg?.chat?.username!=="SiteResourcesilianalif"||msg?.message_id==null)continue;
+  summary.scanned++;
+  const mid=String(msg.message_id),statusKey="pdf-ingest:"+mid;
+  let previous={};try{previous=JSON.parse(await env.UPDATES.get(statusKey)||"{}");}catch{}
+  if(previous.status==="success"){summary.skipped++;continue;}
+  const updatedAt=Date.parse(previous.updated_at||"");
+  if(previous.status==="processing"&&Number.isFinite(updatedAt)&&Date.now()-updatedAt<10*60*1000){summary.skipped++;continue;}
+  const attempts=Number(previous.attempts||0);
+  if(attempts>=6||previous.error==="pdf_exceeds_20_mib"||String(previous.error||"").startsWith("pdf_size_out_of_range")){summary.skipped++;continue;}
+  const nextAttempt=attempts+1;
+  await env.UPDATES.put(statusKey,JSON.stringify({status:"processing",filename:doc.file_name||null,retry:true,attempts:nextAttempt,updated_at:new Date().toISOString()}),{expirationTtl:2592000});
+  summary.retried++;
+  try{
+   const max=20*1024*1024;
+   if(Number(doc.file_size||0)>max)throw new Error("pdf_exceeds_20_mib");
+   const metaResponse=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/getFile?file_id="+encodeURIComponent(doc.file_id));
+   const meta=await metaResponse.json().catch(()=>({}));
+   if(!metaResponse.ok||!meta.ok||!meta.result?.file_path)throw new Error("telegram_getfile_failed:"+String(meta.description||metaResponse.status));
+   const fileResponse=await fetch("https://api.telegram.org/file/bot"+env.TELEGRAM_BOT_TOKEN+"/"+meta.result.file_path,{redirect:"error"});
+   if(!fileResponse.ok)throw new Error("telegram_download_failed:"+fileResponse.status);
+   const bytes=new Uint8Array(await fileResponse.arrayBuffer());
+   if(!bytes.length||bytes.length>max)throw new Error("pdf_size_out_of_range:"+bytes.length);
+   if(bytes[0]!==37||bytes[1]!==80||bytes[2]!==68||bytes[3]!==70||bytes[4]!==45)throw new Error("downloaded_file_not_pdf");
+   const response=await env.DOCUMENT_API.fetch(new Request("https://document-api.internal/internal/telegram/ingest",{method:"POST",headers:{
+    authorization:"Bearer "+env.DOCUMENT_API_SECRET,"content-type":"application/pdf",
+    "x-file-name":encodeURIComponent(doc.file_name||"telegram-document.pdf"),
+    "x-telegram-channel":msg.chat?.username||String(msg.chat?.id||""),
+    "x-telegram-message-id":mid,"x-telegram-file-unique-id":doc.file_unique_id||""
+   },body:bytes}));
+   const raw=await response.text();let result;try{result=JSON.parse(raw)}catch{result={error:raw.slice(0,300)}}
+   if(!response.ok||!result.ok)throw new Error("document_api_ingest_failed:"+response.status+":"+String(result.error||"unknown").slice(0,200));
+   await env.UPDATES.put(statusKey,JSON.stringify({status:"success",filename:doc.file_name||null,retry:true,attempts:nextAttempt,result,updated_at:new Date().toISOString()}),{expirationTtl:2592000});
+   summary.succeeded++;
+  }catch(error){
+   const message=String(error?.message||error).slice(0,500);
+   await env.UPDATES.put(statusKey,JSON.stringify({status:"failed",filename:doc.file_name||null,retry:true,attempts:nextAttempt,error:message,updated_at:new Date().toISOString()}),{expirationTtl:2592000});
+   summary.failed++;
+  }
+ }
+ await env.UPDATES.put("telegram-pdf-retry-last",JSON.stringify(summary),{expirationTtl:2592000});
+ return summary;
+}
+
 export default {
  async scheduled(controller, env) {
   try { await ensureTelegramWebhook(env); } catch (e) { console.error("telegram_webhook_reconcile_failed", String(e?.message || e).slice(0,240)); }
+  try { await retryPendingTelegramPdfs(env); } catch (e) { console.error("telegram_pdf_retry_failed", String(e?.message || e).slice(0,240)); }
   // Reconcile dedicated provider ingress endpoints without routing provider traffic through this Worker.
   for (const [provider, ingress, registrationToken] of [
    ["bale", env.BALE_INGRESS, env.BALE_BOT_TOKEN],
