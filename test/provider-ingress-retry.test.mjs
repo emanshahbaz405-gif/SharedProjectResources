@@ -15,3 +15,15 @@ for (const relativePath of workers) {
     assert.doesNotMatch(source, /return json\(\{ok:false,error\},200\)/);
   });
 }
+
+for (const relativePath of [
+  "../cloudflare-export/tesltec-bale-ingress/worker.js",
+  "../cloudflare-export/tesltec-rubika-ingress/worker.js"
+]) {
+  test(relativePath + " registers the exact generated webhook URL", async () => {
+    const source = await readFile(new URL(relativePath, import.meta.url), "utf8");
+    assert.equal((source.match(/updateBotEndpoints",\{url:webhook,type:"ReceiveUpdate"\}/g) || []).length, 2);
+    assert.doesNotMatch(source, /updateBotEndpoints",\{url,type:"ReceiveUpdate"\}/);
+    assert.match(source, /const webhook=publicBase\+"\/webhook\/"+encodeURIComponent\(env\.WEBHOOK_SECRET\)/);
+  });
+}

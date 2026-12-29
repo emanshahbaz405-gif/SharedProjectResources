@@ -86,7 +86,7 @@ export default {
   const publicBase=p==="bale"?"https://tesltec-bale-ingress.ilia-ghasemipor.workers.dev":"https://tesltec-rubika-ingress.ilia-ghasemipor.workers.dev";
   const webhook=publicBase+"/webhook/"+encodeURIComponent(env.WEBHOOK_SECRET);
   if(p==="bale")await api(env,"setWebhook",{url:webhook,allowed_updates:["channel_post","message"],drop_pending_updates:false});
-  else await api(env,"updateBotEndpoints",{url,type:"ReceiveUpdate"});
+  else await api(env,"updateBotEndpoints",{url:webhook,type:"ReceiveUpdate"});
   await env.UPDATES.put("provider:webhook:"+p,JSON.stringify({registered_at:new Date().toISOString(),url:publicBase+"/webhook/[secret]"}),{expirationTtl:31536000});
  },
  async fetch(request,env){
@@ -99,7 +99,7 @@ export default {
   const publicBase=p==="bale"?"https://tesltec-bale-ingress.ilia-ghasemipor.workers.dev":"https://tesltec-rubika-ingress.ilia-ghasemipor.workers.dev";
   const webhook=publicBase+"/webhook/"+encodeURIComponent(env.WEBHOOK_SECRET);
   if(p==="bale")await api(env,"setWebhook",{url:webhook,allowed_updates:["channel_post","message"],drop_pending_updates:false});
-  else await api(env,"updateBotEndpoints",{url,type:"ReceiveUpdate"});
+  else await api(env,"updateBotEndpoints",{url:webhook,type:"ReceiveUpdate"});
   await env.UPDATES.put("provider:webhook:"+p,JSON.stringify({registered_at:new Date().toISOString(),url:publicBase+"/webhook/[secret]"}),{expirationTtl:31536000});
   return json({ok:true,provider:p,webhook:url.origin+"/webhook/[redacted]",registered:true});
  }
