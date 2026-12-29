@@ -30,4 +30,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Validate Telegram bridge Worker syntax
+        run: node --input-type=module --check < cloudflare-export/tesltec-telegram-bridge/worker.js
       - run: node --test test/*.test.mjs
