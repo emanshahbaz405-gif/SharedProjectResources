@@ -111,7 +111,7 @@ export default {
   let body;try{body=await request.json()}catch{return json({ok:false,error:"invalid_json"},400)}
   await env.UPDATES.put("provider-webhook-attempt:"+p,JSON.stringify({provider:p,received_at:new Date().toISOString(),method:"POST",auth_ok:true,content_type:request.headers.get("content-type"),content_length:request.headers.get("content-length")}),{expirationTtl:2592000});
   try{const result=await handle(body,env);await env.UPDATES.put("provider-webhook-last:"+p,JSON.stringify({provider:p,received_at:new Date().toISOString(),processing_status:result.status,result}),{expirationTtl:2592000});return json({ok:true,provider:p,result})}
-  catch(e){const error=String(e?.message||e).slice(0,220);await env.UPDATES.put("provider-webhook-last:"+p,JSON.stringify({provider:p,received_at:new Date().toISOString(),processing_status:"failed",error}),{expirationTtl:2592000});console.error(p+"_webhook_failed",error);return json({ok:false,error},200)}
+  catch(e){const error=String(e?.message||e).slice(0,220);await env.UPDATES.put("provider-webhook-last:"+p,JSON.stringify({provider:p,received_at:new Date().toISOString(),processing_status:"failed",error}),{expirationTtl:2592000});console.error(p+"_webhook_failed",error);return json({ok:false,error},503)}
  }
  if(url.pathname==="/allow-chat"&&request.method==="POST"){
   if(!env.ADMIN_SECRET||request.headers.get("authorization")!=="Bearer "+env.ADMIN_SECRET)return json({ok:false,error:"unauthorized"},401);
