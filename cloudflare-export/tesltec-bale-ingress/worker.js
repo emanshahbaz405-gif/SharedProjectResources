@@ -39,7 +39,25 @@ async function download(p,env,f){
  }
  const u=new URL(url);
  if(u.protocol!=="https:"||u.username||u.password||(u.port&&u.port!=="443")||(p==="bale"&&u.hostname!=="tapi.bale.ai"))throw Error("download_url_not_allowed");
- const r=await fetch(url,{redirect:"error"});if(!r.ok)throw Error(p+"_download_http_"+r.status);
+ let currentUrl=url,r;
+ const allowedHosts=p==="rubika"?JSON.parse(await env.UPDATES.get("provider-download-hosts:rubika")||"[]"):["tapi.bale.ai"];
+ for(let hop=0;hop<=5;hop++){
+  const current=new URL(currentUrl);
+  if(current.protocol!=="https:"||current.username||current.password||(current.port&&current.port!=="443"))throw Error("download_redirect_url_not_allowed");
+  const host=current.hostname.toLowerCase();
+  if(p==="bale"&&host!=="tapi.bale.ai")throw Error("bale_download_redirect_host_not_allowed");
+  if(p==="rubika"&&!allowedHosts.includes(host)){
+   await env.UPDATES.put("provider-host-pending:rubika:"+host,JSON.stringify({provider:p,host,seen_at:new Date().toISOString(),redirect_from:new URL(url).hostname}),{expirationTtl:2592000});
+   return {pendingHost:host};
+  }
+  r=await fetch(currentUrl,{redirect:"manual"});
+  if(![301,302,303,307,308].includes(r.status))break;
+  const location=r.headers.get("location");
+  if(!location)throw Error("download_redirect_location_missing");
+  if(hop===5)throw Error("download_redirect_limit_exceeded");
+  currentUrl=new URL(location,currentUrl).toString();
+ }
+ if(!r?.ok)throw Error(p+"_download_http_"+r?.status);
  const declared=Number(r.headers.get("content-length"));if(Number.isFinite(declared)&&declared>MAX)throw Error("attachment_too_large");
  const reader=r.body?.getReader();let chunks=[],size=0;
  if(reader){while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>MAX){await reader.cancel();throw Error("attachment_too_large")}chunks.push(value)}}
