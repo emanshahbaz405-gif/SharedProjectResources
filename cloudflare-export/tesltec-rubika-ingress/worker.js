@@ -73,12 +73,38 @@ async function ingest(p,env,x){
  if(Number(x.file.size||0)>MAX)throw Error("pdf_exceeds_20_mib");
  const got=await download(p,env,x.file);if(got.pendingHost)return {status:"download_host_approval_required",host:got.pendingHost};
  const b=got.bytes;if(b.length<5||b[0]!==37||b[1]!==80||b[2]!==68||b[3]!==70||b[4]!==45)throw Error("downloaded_file_not_pdf");
- if(!env.DOCUMENT_API||!env.ADMIN_SECRET)throw Error("document_api_binding_or_secret_missing");
- const req=new Request("https://document-api.internal/internal/ingest",{method:"POST",headers:{authorization:"Bearer "+env.ADMIN_SECRET,"content-type":"application/pdf","x-source-provider":p,"x-source-channel":x.chat,"x-source-message-id":x.id,"x-source-file-unique-id":x.file.id,"x-file-name":encodeURIComponent(x.file.name||p+"-document.pdf")},body:b});
+ if(!env.DOCUMENT_API||!env.DOCUMENT_API_SECRET)throw Error("document_api_binding_or_secret_missing");
+ const req=new Request("https://document-api.internal/internal/ingest",{method:"POST",headers:{authorization:"Bearer "+env.DOCUMENT_API_SECRET,"content-type":"application/pdf","x-source-provider":p,"x-source-channel":x.chat,"x-source-message-id":x.id,"x-source-file-unique-id":x.file.id,"x-file-name":encodeURIComponent(x.file.name||p+"-document.pdf")},body:b});
  const response=await env.DOCUMENT_API.fetch(req),raw=await response.text();let result;try{result=JSON.parse(raw)}catch{result={error:raw.slice(0,200)}}
  if(!response.ok||!result.ok)throw Error("document_api_ingest_failed:"+response.status+":"+String(result.error||"unknown").slice(0,160));
  await env.UPDATES.put(done,JSON.stringify({status:"success",provider:p,chat_id:x.chat,message_id:x.id,ingested_at:new Date().toISOString()}),{expirationTtl:7776000});
  return {status:"success",result};
+}
+async function retryPending(p,env){
+ const listed=await env.UPDATES.list({prefix:"provider-event:"+p+":",limit:1000});
+ for(const item of listed.keys||[]){
+  const record=await env.UPDATES.get(item.name,"json");
+  if(!record?.raw||!record.file?.id)continue;
+  const isPdf=(record.file.mime||"").toLowerCase()==="application/pdf"||String(record.file.name||"").toLowerCase().endsWith(".pdf");
+  if(!isPdf||!record.chat_id||!(await env.UPDATES.get("provider-allowed-chat:"+p+":"+record.chat_id)))continue;
+  if(record.status==="success"||record.result?.status==="success")continue;
+  const done="provider-done:"+p+":"+record.chat_id+":"+record.message_id+":"+record.file.id;
+  if(await env.UPDATES.get(done))continue;
+  const retryKey="provider-retry-count:"+p+":"+encodeURIComponent(item.name);
+  const attempts=Number(await env.UPDATES.get(retryKey)||0);
+  if(attempts>=6)continue;
+  await env.UPDATES.put(retryKey,String(attempts+1),{expirationTtl:2592000});
+  try{
+   const result=await handle(record.raw,env);
+   await env.UPDATES.put("provider-retry-last:"+p,JSON.stringify({provider:p,checked_at:new Date().toISOString(),message_id:record.message_id,file_name:record.file.name,status:result.status,attempt:attempts+1}),{expirationTtl:2592000});
+   if(result.status==="success"||result.status==="duplicate")await env.UPDATES.delete(retryKey);
+  }catch(e){
+   const error=String(e?.message||e).slice(0,220);
+   const latest=await env.UPDATES.get(item.name,"json")||record;
+   await env.UPDATES.put(item.name,JSON.stringify({...latest,status:"failed",error,retry_attempts:attempts+1,updated_at:new Date().toISOString()}),{expirationTtl:2592000});
+   await env.UPDATES.put("provider-retry-last:"+p,JSON.stringify({provider:p,checked_at:new Date().toISOString(),message_id:record.message_id,file_name:record.file.name,status:"failed",error,attempt:attempts+1}),{expirationTtl:2592000});
+  }
+ }
 }
 async function handle(raw,env){
  const p=env.PROVIDER,x=parts(p,raw);if(!x||!x.chat||!x.id)return {status:"ignored_invalid_update"};
@@ -109,6 +135,7 @@ export default {
    if(info?.url!==webhook)throw Error("bale_webhook_verification_mismatch");
   }else await api(env,"updateBotEndpoints",{url:webhook,type:"ReceiveUpdate"});
   await env.UPDATES.put("provider:webhook:"+p,JSON.stringify({registered_at:new Date().toISOString(),url:publicBase+"/webhook/[secret]"}),{expirationTtl:31536000});
+  await retryPending(p,env);
  },
  async fetch(request,env){
  const p=env.PROVIDER,url=new URL(request.url);
