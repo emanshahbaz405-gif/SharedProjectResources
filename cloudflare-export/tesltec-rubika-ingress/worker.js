@@ -97,12 +97,14 @@ async function retryPending(p,env){
   try{
    const result=await handle(record.raw,env);
    await env.UPDATES.put("provider-retry-last:"+p,JSON.stringify({provider:p,checked_at:new Date().toISOString(),message_id:record.message_id,file_name:record.file.name,status:result.status,attempt:attempts+1}),{expirationTtl:2592000});
+   await env.UPDATES.put("provider-webhook-last:"+p,JSON.stringify({provider:p,received_at:new Date().toISOString(),processing_status:result.status,result,source:"scheduled_retry"}),{expirationTtl:2592000});
    if(result.status==="success"||result.status==="duplicate")await env.UPDATES.delete(retryKey);
   }catch(e){
    const error=String(e?.message||e).slice(0,220);
    const latest=await env.UPDATES.get(item.name,"json")||record;
    await env.UPDATES.put(item.name,JSON.stringify({...latest,status:"failed",error,retry_attempts:attempts+1,updated_at:new Date().toISOString()}),{expirationTtl:2592000});
    await env.UPDATES.put("provider-retry-last:"+p,JSON.stringify({provider:p,checked_at:new Date().toISOString(),message_id:record.message_id,file_name:record.file.name,status:"failed",error,attempt:attempts+1}),{expirationTtl:2592000});
+   await env.UPDATES.put("provider-webhook-last:"+p,JSON.stringify({provider:p,received_at:new Date().toISOString(),processing_status:"failed",error,source:"scheduled_retry"}),{expirationTtl:2592000});
   }
  }
 }
