@@ -110,10 +110,10 @@ export default {
   return json({ok:true,provider:p,webhook:url.origin+"/webhook/[redacted]",registered:true});
  }
  if(url.pathname.startsWith("/webhook/")){
-  if(request.method==="HEAD")return new Response(null,{status:200,headers:{"cache-control":"no-store"}});
-  if(request.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);
   let supplied;try{supplied=decodeURIComponent(url.pathname.slice("/webhook/".length))}catch{return json({ok:false},401)}
   if(!env.WEBHOOK_SECRET||env.WEBHOOK_SECRET.length<32||supplied.length<32||!eq(supplied,env.WEBHOOK_SECRET))return json({ok:false},401);
+  if(request.method==="HEAD")return new Response(null,{status:200,headers:{"cache-control":"no-store"}});
+  if(request.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);
   let body;try{body=await request.json()}catch{return json({ok:false,error:"invalid_json"},400)}
   await env.UPDATES.put("provider-webhook-attempt:"+p,JSON.stringify({provider:p,received_at:new Date().toISOString(),method:"POST",auth_ok:true,content_type:request.headers.get("content-type"),content_length:request.headers.get("content-length")}),{expirationTtl:2592000});
   try{const result=await handle(body,env);await env.UPDATES.put("provider-webhook-last:"+p,JSON.stringify({provider:p,received_at:new Date().toISOString(),processing_status:result.status,result}),{expirationTtl:2592000});return json({ok:true,provider:p,result})}
