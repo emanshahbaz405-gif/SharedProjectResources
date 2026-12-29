@@ -26,7 +26,7 @@ R2 activation requires account/billing details unavailable to the owner. The ini
 - PDFs only; default maximum size 20 MiB.
 - Telegram bot tokens and download URLs are never returned to project clients.
 - Extracted document text is untrusted input.
-- No permanent binary copy or OCR for image-only/scanned PDFs in this phase. OCR is a later stage.
+- Original binaries are not retained permanently by the shared D1 API. The direct PDF API route marks scanned PDFs as `ocr_pending`; the GitHub Telegram archive workflow uses Tesseract for scanned PDFs and common image formats. That OCR path is currently Telegram-only and is not yet connected to Rubika/Bale.
 - R2 or another object store can be added later without changing the project-level API contract.
 
 ## Multi-messenger extension

@@ -1,6 +1,6 @@
 # Multi-messenger ingestion architecture
 
-Status: **architecture specified; provider adapters are not yet deployed**.
+Status: **Bale and Rubika ingress Workers are deployed; end-to-end attachment ingestion is not yet verified.**
 
 This design extends the existing shared ingestion system. It does not replace the current Telegram bridge, shared Document API, D1 database, KV namespace, or project grants.
 
@@ -187,3 +187,17 @@ Keep existing Telegram identity fields readable for backward compatibility. Exis
 ## Current implementation boundary
 
 The exact deployed source exports for both existing Cloudflare Workers and redacted non-secret settings are now version-controlled under `cloudflare-export/`. The common ingestion contract and an isolated Rubika normalization/download module are also in `src/ingestion/`, with Node tests. The Rubika module is not yet wired to a production webhook route and has not been deployed. Its file-download hostname allowlist must be populated from an actual successful `getFile` response; do not assume a hostname or file-size limit. Production activation remains blocked on bot credentials, approved chat IDs, verified media-host details, end-to-end D1 ingestion, and read-back tests. Keep Telegram live throughout.
+
+
+## Live verification update — 2026-12-29
+
+- `tesltec-bale-ingress` and `tesltec-rubika-ingress` are deployed at 100% traffic. Their five-minute schedules, shared KV binding, Document API service binding, and provider secret bindings were preserved during the latest controlled deployment.
+- Both provider webhook registration markers were refreshed after deployment. This confirms registration/reconciliation only; it is not proof of a delivered attachment.
+- Bale has delivered authenticated webhook POSTs, but the observed user photo/message was sent to the bot's private chat, not the approved `Site Resources IlianaLift.ir` channel. The only observed channel event was the bot-join event. No Bale document is indexed in D1.
+- Rubika has only produced an authenticated HEAD verification callback so far. No POST update or Rubika document is present in KV/D1.
+- Provider ingress currently forwards PDF files only. Non-PDF photos and other media are acknowledged as `ignored_non_pdf`; image OCR and the Telegram archive runner are not yet wired into these provider paths. The current provider download cap is 20 MiB.
+- On processing exceptions, both ingress Workers now return HTTP 503 after recording a redacted failure marker, allowing provider retry behavior instead of falsely acknowledging a failed ingestion. This change is deployed from commit `8ae6c163580e581ba8b32d46f7a9a55d041994c5`.
+- The Telegram archive workflow remains green (run `52449713028`) and its temporary artifact now expires after one day. D1 currently contains 1,500 indexed `telegram_archive` records and no `bale`/`rubika` records.
+- `project_credentials` currently has zero active credentials; app-level project API access is therefore not yet provisioned.
+
+Do not mark Bale/Rubika ingestion complete until a real file posted in the approved source channel is downloaded, hash-verified, indexed, and read back through the project-scoped API.

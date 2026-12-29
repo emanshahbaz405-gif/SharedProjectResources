@@ -29,7 +29,7 @@
 
 - No project bearer credentials have been issued yet (`active_credentials = 0`). Issue a separate credential for IlianaLift and Tesltec, store each only in its own consumer's secret store, and never commit or expose the raw values.
 - Connect the IlianaLift and Tesltec consumers to their own project-scoped API credentials, then verify document listing, search, and page retrieval independently for each project.
-- OCR for future scanned/image-only PDFs is not implemented. This uploaded PDF has text on all 29 pages, so OCR was not needed for this document.
+- The direct shared Document API PDF route does not run OCR and marks scanned PDFs `ocr_pending`. The GitHub Telegram archive workflow uses Tesseract OCR for scanned PDFs and common image formats; this processing path is not yet connected to Rubika/Bale.
 - R2 binary archival remains optional and is not required for the current searchable-text workflow.
 - Hydronic MINI 80x5's exact pressure-port location/connector and native STEP/IGES geometry remain unresolved; request the manufacturer's current drawing or written confirmation before creating a pipe route or treating the reconstruction as manufacturing CAD.
 - **Rubika adapter is implemented as an isolated, tested module only; no Rubika webhook route is deployed or active.** The recovered Worker sources are archived in GitHub, but production integration still requires a reviewed route in the correct deployed Worker/API source and a controlled deployment.
@@ -100,3 +100,16 @@
 - CI run #28 passed for commit `42f58a36ab41c1617d344d1573affa406b6025b8`; CI run #29 passed for commit `c61ea73250a1fa1ff17ba6d6e4beb2c24921672d`.
 - Deployed Worker version 39 (`a4626478-ef68-4d7f-a61a-fb9b52d15933`) to 100% traffic; deployment `31fe9488-3183-4cba-a9ed-2f698c9eb6a9`. Follow-up safe logging deployed as version 40 (`32f54db2-786a-48a6-a16e-a4886dae113e`) to 100%; deployment `cadf5c1e-bfd4-4b50-b74a-e312cd81c5ec`.
 - Real Rubika callback delivery remains unverified until a new message arrives after this deployment. Do not mark ingestion complete until `provider-webhook-last:rubika` is populated and the event shape/chat/message identifiers are confirmed.
+
+
+## Current production verification — 2026-12-29
+
+This section supersedes earlier rollout bullets that described provider ingress as not deployed.
+
+- Production ingress versions for Bale and Rubika were uploaded and deployed to 100% traffic. The KV, service, provider secret, and five-minute Cron bindings were verified after deployment.
+- Both provider registration markers refreshed successfully after deployment. Bale's last actual POST came from a private chat; the approved resource channel has only produced the bot-join event. Rubika has only produced a HEAD verification callback, with no POST update.
+- No D1 documents currently have `source='bale'` or `source='rubika'`. Do not claim live ingestion for either provider.
+- Both provider Workers now return HTTP 503 on processing exceptions so failed downloads/indexing are not acknowledged as successful. Contract CI run `52449712895` passed.
+- The provider adapters still accept only PDF for Document API ingestion. Photos and non-PDF documents are currently recorded/ignored, not OCR-indexed. The Telegram archive workflow supports Tesseract OCR for images and scanned PDFs, but that runner is not connected to provider ingress.
+- The Telegram archive workflow run `52449713028` completed successfully; its temporary artifact expires after one day. D1 has 1,500 indexed Telegram archive records.
+- There are zero active project bearer credentials in `project_credentials`; IlianaLift and Tesltec client authentication still needs provisioning.
