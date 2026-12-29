@@ -225,7 +225,7 @@ async function ensureTelegramWebhook(env){
 
 
 async function retryPendingTelegramPdfs(env){
- const summary={checked_at:new Date().toISOString(),scanned:0,retried:0,succeeded:0,failed:0,skipped:0,already_archived:0};
+ const summary={checked_at:new Date().toISOString(),scanned:0,retried:0,succeeded:0,failed:0,skipped:0,already_archived:0,blocked_oversize:0,oversize_message_ids:[],mtproto_credentials_configured:!!(env.TELEGRAM_API_ID&&env.TELEGRAM_API_HASH)};
  if(!env.UPDATES||!env.TELEGRAM_BOT_TOKEN||!env.DOCUMENT_API_SECRET||!env.DOCUMENT_API||typeof env.DOCUMENT_API.fetch!=="function"){
   summary.error="telegram_pdf_retry_dependencies_missing";
   await env.UPDATES?.put("telegram-pdf-retry-last",JSON.stringify(summary),{expirationTtl:2592000});
@@ -250,7 +250,8 @@ async function retryPendingTelegramPdfs(env){
   const updatedAt=Date.parse(previous.updated_at||"");
   if(previous.status==="processing"&&Number.isFinite(updatedAt)&&Date.now()-updatedAt<10*60*1000){summary.skipped++;continue;}
   const attempts=Number(previous.attempts||0);
-  if(attempts>=6||previous.error==="pdf_exceeds_20_mib"||String(previous.error||"").startsWith("pdf_size_out_of_range")){summary.skipped++;continue;}
+  if(previous.error==="pdf_exceeds_20_mib"||String(previous.error||"").startsWith("pdf_size_out_of_range")){summary.skipped++;summary.blocked_oversize++;summary.oversize_message_ids.push(mid);continue;}
+  if(attempts>=6){summary.skipped++;continue;}
   const nextAttempt=attempts+1;
   await env.UPDATES.put(statusKey,JSON.stringify({status:"processing",filename:doc.file_name||null,retry:true,attempts:nextAttempt,updated_at:new Date().toISOString()}),{expirationTtl:2592000});
   summary.retried++;
@@ -500,8 +501,9 @@ export default {
    const status=String(body.status||"");
    const runId=String(body.run_id||""),runNumber=String(body.run_number||""),runAttempt=String(body.run_attempt||"");
    const sha=String(body.commit_sha||"");
-   if(!["running","success","failure","cancelled"].includes(status)||!/^\d+$/.test(runId)||!/^\d+$/.test(runNumber)||!/^\d+$/.test(runAttempt)||! /^[a-f0-9]{40}$/i.test(sha))return json({ok:false,error:"invalid_archive_run_status"},400);
-   const record={status,run_id:runId,run_number:runNumber,run_attempt:runAttempt,commit_sha:sha,event:String(body.event||"unknown").slice(0,40),updated_at:new Date().toISOString(),completed_at:status==="running"?null:new Date().toISOString()};
+   const failedItems=Number(body.failed_items||0),downloadedItems=Number(body.downloaded_items||0),indexedItems=Number(body.indexed_items||0);
+   if(!["running","success","partial","failure","cancelled"].includes(status)||!/^\d+$/.test(runId)||!/^\d+$/.test(runNumber)||!/^\d+$/.test(runAttempt)||! /^[a-f0-9]{40}$/i.test(sha)||![failedItems,downloadedItems,indexedItems].every(x=>Number.isSafeInteger(x)&&x>=0))return json({ok:false,error:"invalid_archive_run_status"},400);
+   const record={status,run_id:runId,run_number:runNumber,run_attempt:runAttempt,commit_sha:sha,event:String(body.event||"unknown").slice(0,40),failed_items:failedItems,downloaded_items:downloadedItems,indexed_items:indexedItems,updated_at:new Date().toISOString(),completed_at:status==="running"?null:new Date().toISOString()};
    await env.UPDATES.put("telegram-archive-run-last",JSON.stringify(record),{expirationTtl:2592000});
    return json({ok:true,archive_run:record});
   }
