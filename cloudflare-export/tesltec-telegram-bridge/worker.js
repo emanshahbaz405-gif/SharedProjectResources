@@ -225,7 +225,7 @@ async function ensureTelegramWebhook(env){
 
 
 async function retryPendingTelegramPdfs(env){
- const summary={checked_at:new Date().toISOString(),scanned:0,retried:0,succeeded:0,failed:0,skipped:0};
+ const summary={checked_at:new Date().toISOString(),scanned:0,retried:0,succeeded:0,failed:0,skipped:0,already_archived:0};
  if(!env.UPDATES||!env.TELEGRAM_BOT_TOKEN||!env.DOCUMENT_API_SECRET||!env.DOCUMENT_API||typeof env.DOCUMENT_API.fetch!=="function"){
   summary.error="telegram_pdf_retry_dependencies_missing";
   await env.UPDATES?.put("telegram-pdf-retry-last",JSON.stringify(summary),{expirationTtl:2592000});
@@ -241,6 +241,12 @@ async function retryPendingTelegramPdfs(env){
   const mid=String(msg.message_id),statusKey="pdf-ingest:"+mid;
   let previous={};try{previous=JSON.parse(await env.UPDATES.get(statusKey)||"{}");}catch{}
   if(previous.status==="success"){summary.skipped++;continue;}
+  const archivedRaw=await env.UPDATES.get("archive-done:"+mid);
+  if(archivedRaw){
+   let archived={};try{archived=JSON.parse(archivedRaw)}catch{}
+   await env.UPDATES.put(statusKey,JSON.stringify({status:"success",filename:doc.file_name||null,ingestion_path:"telegram_archive",archive_acknowledged_at:archived.acknowledged_at||null,updated_at:new Date().toISOString()}),{expirationTtl:2592000});
+   summary.skipped++;summary.already_archived++;continue;
+  }
   const updatedAt=Date.parse(previous.updated_at||"");
   if(previous.status==="processing"&&Number.isFinite(updatedAt)&&Date.now()-updatedAt<10*60*1000){summary.skipped++;continue;}
   const attempts=Number(previous.attempts||0);
