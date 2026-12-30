@@ -36,3 +36,15 @@ test("provider bridge worker parses and exposes both provider webhook routes", a
   assert.match(source, /archive_pending/);
   assert.ok(source.includes("20*1024*1024"));
 });
+
+test("provider ingress workers expose authenticated archive downloads", async () => {
+  for (const worker of ["tesltec-bale-ingress", "tesltec-rubika-ingress"]) {
+    const path = new URL(`../cloudflare-export/${worker}/worker.js`, import.meta.url);
+    const source = await readFile(path, "utf8");
+    const checked = spawnSync(process.execPath, ["--check", path.pathname], { encoding: "utf8" });
+    assert.equal(checked.status, 0, checked.stderr || checked.stdout || `${worker} syntax check failed`);
+    assert.match(source, /url\.pathname===\"\/archive-file\"/);
+    assert.match(source, /authorization.*env\.ADMIN_SECRET/);
+    assert.match(source, /await download\(p,env/);
+  }
+});
