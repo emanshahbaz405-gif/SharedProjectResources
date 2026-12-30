@@ -13,4 +13,7 @@ test("shared document API exposes source-aware provider attachment ingestion", a
   assert.match(source, /MAX_ATTACHMENT_BYTES/);
   assert.match(source, /unsupported_attachment_for_inline_indexing/);
   assert.match(source, /new TextDecoder\("utf-8", \{ fatal: true \}\)/);
+  assert.match(source, /const provider = String\(body\.source_provider \|\| "telegram"\)/);
+  assert.match(source, /const source = provider === "telegram" \? "telegram_archive" : provider \+ "_archive"/);
+  assert.match(source, /WHERE d\.source=\? AND d\.source_file_unique_id=\?/);
 });
