@@ -8,6 +8,7 @@ on:
       - "cloudflare-export/tesltec-telegram-bridge/**"
       - "cloudflare-export/tesltec-bale-ingress/**"
       - "cloudflare-export/tesltec-rubika-ingress/**"
+      - "cloudflare-export/shared-project-resources-api/**"
       - "test/**"
       - ".github/workflows/ingestion-contract.yml"
   pull_request:
