@@ -188,7 +188,7 @@ async function ensureTelegramWebhook(env){
 
 
 async function retryPendingTelegramPdfs(env){
- const summary={checked_at:new Date().toISOString(),scanned:0,retried:0,succeeded:0,failed:0,skipped:0,already_archived:0,blocked_oversize:0,oversize_message_ids:[],mtproto_credentials_configured:!!(env.TELEGRAM_API_ID&&env.TELEGRAM_API_HASH)};
+ const summary={checked_at:new Date().toISOString(),scanned:0,retried:0,succeeded:0,failed:0,skipped:0,already_archived:0,blocked_oversize:0,oversize_message_ids:[]};
  if(!env.UPDATES||!env.TELEGRAM_BOT_TOKEN||!env.DOCUMENT_API_SECRET||!env.DOCUMENT_API||typeof env.DOCUMENT_API.fetch!=="function"){
   summary.error="telegram_pdf_retry_dependencies_missing";
   await env.UPDATES?.put("telegram-pdf-retry-last",JSON.stringify(summary),{expirationTtl:2592000});
@@ -451,13 +451,6 @@ export default {
    })());
    return json({ok:true,image_received:!!(record.message?.photos?.length||(record.message?.document?.mime_type||"").startsWith("image/")),pdf_ingestion_queued:isPdf&&!!ctx?.waitUntil});
   }
-  if(url.pathname==="/archive-mtproto-config"&&request.method==="GET"){
-   if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
-   if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_API_ID||!env.TELEGRAM_API_HASH)return json({ok:false,error:"telegram_mtproto_credentials_not_configured"},503);
-   if(!/^\d+$/.test(String(env.TELEGRAM_API_ID)))return json({ok:false,error:"telegram_mtproto_api_id_invalid"},503);
-   return json({ok:true,api_id:String(env.TELEGRAM_API_ID),api_hash:String(env.TELEGRAM_API_HASH),bot_token:String(env.TELEGRAM_BOT_TOKEN)});
-  }
-
   if(url.pathname==="/archive-run-status"&&request.method==="POST"){
    if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
    let body;try{body=await request.json()}catch{return json({ok:false,error:"invalid_json"},400)}
