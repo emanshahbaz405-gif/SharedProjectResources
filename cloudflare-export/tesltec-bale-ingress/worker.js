@@ -162,6 +162,18 @@ export default {
   await env.UPDATES.put("provider:webhook:"+p,JSON.stringify({registered_at:new Date().toISOString(),url:publicBase+"/webhook/[secret]"}),{expirationTtl:31536000});
   return json({ok:true,provider:p,webhook:url.origin+"/webhook/[redacted]",registered:true});
  }
+ if(url.pathname==="/archive-file"&&request.method==="GET"){
+  if(!env.ADMIN_SECRET||request.headers.get("authorization")!=="Bearer "+env.ADMIN_SECRET)return json({ok:false,error:"unauthorized"},401);
+  const fileId=url.searchParams.get("file_id")||"",name=url.searchParams.get("file_name")||"provider-attachment.bin",mime=url.searchParams.get("mime_type")||"application/octet-stream",size=Number(url.searchParams.get("byte_size")||0);
+  if(!fileId)return json({ok:false,error:"file_id_required"},400);
+  if(size>MAX)return json({ok:false,error:"attachment_too_large",max_bytes:MAX},413);
+  try{
+   const got=await download(p,env,{id:fileId,name,mime,size});
+   if(got.pendingHost)return json({ok:false,error:"download_host_approval_required",host:got.pendingHost},403);
+   if(!got.bytes?.byteLength||got.bytes.byteLength>MAX)return json({ok:false,error:"attachment_size_invalid",byte_length:got.bytes?.byteLength||0},413);
+   return new Response(got.bytes,{headers:{"content-type":mime,"content-disposition":"attachment; filename*=UTF-8''"+encodeURIComponent(name),"cache-control":"no-store","x-content-type-options":"nosniff"}});
+  }catch(error){const detail=String(error?.message||error).slice(0,300);console.error(p+"_archive_file_failed",detail);return json({ok:false,error:"provider_download_failed",detail},502)}
+ }
  if(url.pathname.startsWith("/webhook/")){
   let supplied;try{supplied=decodeURIComponent(url.pathname.slice("/webhook/".length))}catch{return json({ok:false},401)}
   if(!env.WEBHOOK_SECRET||env.WEBHOOK_SECRET.length<32||supplied.length<32||!eq(supplied,env.WEBHOOK_SECRET))return json({ok:false},401);
