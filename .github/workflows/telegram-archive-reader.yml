@@ -86,14 +86,15 @@ jobs:
       - name: Inspect extracted CAD geometry with OCCT
         run: python scripts/cad_geometry_inventory.py
 
-      - name: Upload seven-day processing artifact
+      - name: Upload temporary processing manifests
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: telegram-resources-${{ github.run_id }}
           path: |
             work/manifest.json
             work/provider-manifest.json
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 1
 
 
@@ -116,10 +117,18 @@ jobs:
           files=data.get("files",[])
           failed_downloads=sum(1 for x in downloads if x.get("status") not in {"downloaded","text_only_or_no_supported_media","skipped_oversize"})
           failed_index=sum(1 for x in files if x.get("index_status")=="failed")
+          provider_failed=provider_downloaded=provider_indexed=0
+          provider_path=Path("work/provider-manifest.json")
+          if provider_path.exists():
+              pdata=json.loads(provider_path.read_text(encoding="utf-8"))
+              for stats in pdata.get("providers",{}).values():
+                  provider_failed += int(stats.get("failed",0))
+                  provider_downloaded += int(stats.get("downloaded",0))
+                  provider_indexed += int(stats.get("indexed",0))
           print(json.dumps({
-              "failed_items": failed_downloads+failed_index,
-              "downloaded_items": sum(1 for x in downloads if x.get("status")=="downloaded"),
-              "indexed_items": sum(1 for x in files if x.get("index_status") in {"indexed","already_indexed"})
+              "failed_items": failed_downloads+failed_index+provider_failed,
+              "downloaded_items": sum(1 for x in downloads if x.get("status")=="downloaded")+provider_downloaded,
+              "indexed_items": sum(1 for x in files if x.get("index_status") in {"indexed","already_indexed"})+provider_indexed
           }))
           PY
             )
