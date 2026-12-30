@@ -93,7 +93,7 @@ def main():
                 actual = download(provider, item, target)
                 stats["downloaded"] += 1
                 entry = {
-                    "path": str(target.resolve().relative_to(Path.cwd().resolve())),
+                    "path": str(target.resolve().relative_to(archive.ROOT.resolve())),
                     "name": target.name, "bytes": actual,
                     "sha256": archive.sha256(target),
                     "extension": target.suffix.lower(),
@@ -118,7 +118,7 @@ def main():
                     copied.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(target, copied)
                     extracted.append({
-                        "path": str(copied.resolve().relative_to(Path.cwd().resolve())),
+                        "path": str(copied.resolve().relative_to(archive.ROOT.resolve())),
                         "name": copied.name, "bytes": copied.stat().st_size,
                         "sha256": archive.sha256(copied), "extension": copied.suffix.lower(),
                         "source_message_id": str(item["message_id"]),
