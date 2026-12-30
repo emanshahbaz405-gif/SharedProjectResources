@@ -155,10 +155,14 @@ def main():
             except Exception as exc:
                 failures += 1
                 stats["failed"] += 1
+                error = str(exc)[:300]
+                print(json.dumps({"provider": provider, "message_id": item.get("message_id"),
+                                  "file_id": item.get("file_id"), "status": "failed", "error": error},
+                                 ensure_ascii=False))
                 manifest["downloads"].append({
                     "provider": provider, "message_id": item.get("message_id"),
                     "file_id": item.get("file_id"), "status": "failed",
-                    "error": str(exc)[:300],
+                    "error": error,
                 })
         manifest["providers"][provider] = stats
     ROOT.mkdir(exist_ok=True)
