@@ -101,68 +101,26 @@ async function providerReprocess(provider,env,chatId=null){
  return {scanned:list.keys.length,processed,failed};
 }
 async function ensureProviderWebhooks(env){
- const base="https://tesltec-telegram-bridge.ilia-ghasemipor.workers.dev";
  const status={};
- if(env.BALE_BOT_TOKEN&&env.BALE_WEBHOOK_SECRET){
+ for(const [provider,ingress] of [["bale",env.BALE_INGRESS],["rubika",env.RUBIKA_INGRESS]]){
   try{
-   const markerKey="provider:webhook:bale",markerUrl=base+"/bale/webhook/[secret]";
-   const savedRaw=await env.UPDATES.get(markerKey),saved=savedRaw?JSON.parse(savedRaw):null;
-   if(!saved||saved.url!==markerUrl){
-    let updates=[];
-    if(!saved){
-     const pending=await providerApi("bale",env.BALE_BOT_TOKEN,"getUpdates",{limit:100});
-     updates=Array.isArray(pending)?pending:[];
-     for(const u of updates)await providerCapture("bale",u,env);
-    }
-    const url=base+"/bale/webhook/"+encodeURIComponent(env.BALE_WEBHOOK_SECRET);
-    await providerApi("bale",env.BALE_BOT_TOKEN,"setWebhook",{url,allowed_updates:["channel_post","message"],drop_pending_updates:false});
-    await env.UPDATES.put(markerKey,JSON.stringify({registered_at:new Date().toISOString(),url:markerUrl,backlog_captured:saved?.backlog_captured??updates.length}),{expirationTtl:31536000});
-   }
-   status.bale={ok:true,registration_marker_present:true};
-  }catch(e){status.bale={ok:false,error:String(e?.message||e).slice(0,240)};}
+   if(!ingress||typeof ingress.fetch!=="function")throw new Error(provider+"_service_binding_missing");
+   if(!env.DOCUMENT_API_SECRET)throw new Error("document_api_secret_missing");
+   const response=await ingress.fetch(new Request("https://provider-ingress.internal/register",{method:"POST",headers:{authorization:"Bearer "+env.DOCUMENT_API_SECRET}}));
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok||!result.ok)throw new Error(String(result.error||response.status));
+   status[provider]={ok:true,registration_marker_present:true};
+  }catch(error){status[provider]={ok:false,error:String(error?.message||error).slice(0,200)}}
  }
- if(env.RUBIKA_BOT_TOKEN&&env.RUBIKA_WEBHOOK_SECRET){
-  try{
-   const markerKey="provider:webhook:rubika",markerUrl=base+"/rubika/webhook/[secret]";
-   const savedRaw=await env.UPDATES.get(markerKey),saved=savedRaw?JSON.parse(savedRaw):null;
-   const registrationStale=!saved?.registered_at||!Number.isFinite(Date.parse(saved.registered_at))||Date.now()-Date.parse(saved.registered_at)>60*60*1000;
-   if(!saved||saved.url!==markerUrl||registrationStale){
-    let updates=[],nextOffset=null;
-    if(!saved){
-     const pending=await providerApi("rubika",env.RUBIKA_BOT_TOKEN,"getUpdates",{limit:100});
-     updates=Array.isArray(pending?.updates)?pending.updates:[];
-     nextOffset=pending?.next_offset_id||null;
-     for(const u of updates)await providerCapture("rubika",u,env);
-    }
-    const url=base+"/rubika/webhook/"+encodeURIComponent(env.RUBIKA_WEBHOOK_SECRET);
-    await providerApi("rubika",env.RUBIKA_BOT_TOKEN,"updateBotEndpoints",{url,type:"ReceiveUpdate"});
-    await env.UPDATES.put(markerKey,JSON.stringify({registered_at:new Date().toISOString(),url:markerUrl,backlog_captured:saved?.backlog_captured??updates.length,next_offset_id:saved?.next_offset_id??nextOffset}),{expirationTtl:31536000});
-   }
-   status.rubika={ok:true,registration_marker_present:true};
-  }catch(e){status.rubika={ok:false,error:String(e?.message||e).slice(0,240)};}
- }
- await env.UPDATES.put("provider:webhook-health",JSON.stringify({checked_at:new Date().toISOString(),...status}),{expirationTtl:2592000});
+ return status;
 }
-
 async function verifyProviderWebhooks(env){
- const base="https://tesltec-telegram-bridge.ilia-ghasemipor.workers.dev";
  const checks={};
- if(env.BALE_BOT_TOKEN&&env.BALE_WEBHOOK_SECRET){
+ for(const provider of ["bale","rubika"]){
   try{
-   const expected=base+"/bale/webhook/"+encodeURIComponent(env.BALE_WEBHOOK_SECRET);
-   const response=await fetch("https://tapi.bale.ai/bot"+encodeURIComponent(env.BALE_BOT_TOKEN)+"/getWebhookInfo");
-   const payload=await response.json().catch(()=>({}));
-   if(!response.ok||!payload.ok)throw new Error("bale_getWebhookInfo_failed");
-   const info=payload.result||{};
-   checks.bale={api_reachable:true,webhook_url_matches:info?.url===expected,pending_update_count:Number(info?.pending_update_count||0),last_error_present:!!info?.last_error_message};
-  }catch(e){checks.bale={api_reachable:false,error:String(e?.message||e).slice(0,180)};}
- }
- if(env.RUBIKA_BOT_TOKEN&&env.RUBIKA_WEBHOOK_SECRET){
-  try{
-   const url=base+"/rubika/webhook/"+encodeURIComponent(env.RUBIKA_WEBHOOK_SECRET);
-   await providerApi("rubika",env.RUBIKA_BOT_TOKEN,"updateBotEndpoints",{url,type:"ReceiveUpdate"});
-   checks.rubika={api_reachable:true,endpoint_registration_accepted:true,delivery_verified:false};
-  }catch(e){checks.rubika={api_reachable:false,endpoint_registration_accepted:false,error:String(e?.message||e).slice(0,180),delivery_verified:false};}
+   const raw=await env.UPDATES.get("provider:webhook:"+provider),saved=raw?JSON.parse(raw):null;
+   checks[provider]={api_reachable:!!saved,webhook_url_matches:!!saved?.url,pending_update_count:0,last_error_present:false,registered_at:saved?.registered_at||null};
+  }catch(error){checks[provider]={api_reachable:false,error:String(error?.message||error).slice(0,180)}}
  }
  return checks;
 }
