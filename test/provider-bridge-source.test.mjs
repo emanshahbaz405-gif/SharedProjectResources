@@ -34,5 +34,5 @@ test("provider bridge worker parses and exposes both provider webhook routes", a
   assert.match(source, /archive-provider-file/);
   assert.match(source, /archive-provider-ack/);
   assert.match(source, /archive_pending/);
-  assert.match(source, /20\\*1024\\*1024/);
+  assert.ok(source.includes("20*1024*1024"));
 });
