@@ -496,7 +496,11 @@ def main():
             safe_name = original_name.replace("/", "_").replace("\\\\", "_")
             destination = INBOX / f"{message_id}-{media_index}-{safe_name}"
             try:
-                actual_size = download_with_size_fallback(oidc_token, channel, message_id, destination, entry["file_unique_id"], entry.get("file_size", 0))
+                reported_size = int(entry.get("file_size", 0) or 0)
+                if reported_size > 20 * 1024 * 1024:
+                    manifest["downloads"].append({"message_id": message_id, "media_index": media_index, "media_type": media_type, "name": original_name, "bytes": reported_size, "status": "skipped_oversize"})
+                    continue
+                actual_size = download_with_size_fallback(oidc_token, channel, message_id, destination, entry["file_unique_id"], reported_size)
                 item = {"message_id": message_id, "media_index": media_index, "media_type": media_type, "name": destination.name, "bytes": destination.stat().st_size, "telegram_reported_bytes": actual_size, "sha256": sha256(destination), "status": "downloaded"}
                 manifest["downloads"].append(item)
                 if destination.suffix.lower() in {".zip", ".rar"}:
@@ -514,6 +518,10 @@ def main():
                     target.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(destination, target)
                     manifest["files"].append({"path": str(target.resolve().relative_to(ROOT.resolve())), "name": target.name, "bytes": target.stat().st_size, "sha256": sha256(target), "extension": target.suffix.lower(), "source_message_id": message_id, "media_type": media_type})
             except Exception as exc:
+                reason = str(exc)
+                if "exceeds_20_mib" in reason or "hosted_bot_api_file_limit" in reason or "file_exceeds_20_mib" in reason:
+                    manifest["downloads"].append({"message_id": message_id, "media_index": media_index, "media_type": media_type, "name": original_name, "status": "skipped_oversize", "error": reason[:200]})
+                    continue
                 failed_messages.add(message_id)
                 header = b""
                 if destination.exists():
