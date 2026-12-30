@@ -254,14 +254,14 @@ export default {
   try { await ensureTelegramWebhook(env); } catch (e) { console.error("telegram_webhook_reconcile_failed", String(e?.message || e).slice(0,240)); }
   try { await retryPendingTelegramPdfs(env); } catch (e) { console.error("telegram_pdf_retry_failed", String(e?.message || e).slice(0,240)); }
   // Reconcile dedicated provider ingress endpoints without routing provider traffic through this Worker.
-  for (const [provider, ingress, registrationToken] of [
-   ["bale", env.BALE_INGRESS, env.BALE_BOT_TOKEN],
-   ["rubika", env.RUBIKA_INGRESS, env.RUBIKA_BOT_TOKEN]
+  for (const [provider, ingress] of [
+   ["bale", env.BALE_INGRESS],
+   ["rubika", env.RUBIKA_INGRESS]
   ]) {
    try {
     if (!ingress || typeof ingress.fetch !== "function") throw new Error(provider+"_service_binding_missing");
-    if (!registrationToken) throw new Error(provider+"_bot_token_missing");
-    const response = await ingress.fetch(new Request("https://provider-ingress.internal/register", {method:"POST", headers:{authorization:"Bearer "+registrationToken}}));
+    if (!env.ADMIN_SECRET) throw new Error("shared_admin_secret_missing");
+    const response = await ingress.fetch(new Request("https://provider-ingress.internal/register", {method:"POST", headers:{authorization:"Bearer "+env.ADMIN_SECRET}}));
     const result = await response.json().catch(()=>({}));
     if (!response.ok || !result.ok) throw new Error(String(result.error || response.status));
    } catch (e) {
