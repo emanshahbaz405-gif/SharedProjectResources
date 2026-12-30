@@ -113,7 +113,7 @@ jobs:
           data=json.loads(Path("work/manifest.json").read_text(encoding="utf-8"))
           downloads=data.get("downloads",[])
           files=data.get("files",[])
-          failed_downloads=sum(1 for x in downloads if x.get("status") not in {"downloaded","text_only_or_no_supported_media"})
+          failed_downloads=sum(1 for x in downloads if x.get("status") not in {"downloaded","text_only_or_no_supported_media","skipped_oversize"})
           failed_index=sum(1 for x in files if x.get("index_status")=="failed")
           print(json.dumps({
               "failed_items": failed_downloads+failed_index,
