@@ -12,15 +12,15 @@ export function createProviderIngestRequest({ provider, event, bytes, documentAp
   if (!ALLOWED_PROVIDERS.has(provider)) throw new TypeError("unsupported_source_provider");
   const normalized = normalizeAttachment(event);
   if (normalized.provider !== provider) throw new TypeError("provider_event_mismatch");
+  if (typeof documentApiSecret !== "string" || !documentApiSecret) {
+    throw new TypeError("document_api_secret_required");
+  }
   if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) throw new TypeError("attachment_bytes_required");
   if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0 || bytes.byteLength > maxBytes) {
     throw new TypeError("attachment_too_large");
   }
   if (normalized.declaredSize !== null && normalized.declaredSize !== bytes.byteLength) {
     throw new TypeError("attachment_size_mismatch");
-  }
-  if (typeof documentApiSecret !== "string" || !documentApiSecret) {
-    throw new TypeError("document_api_secret_required");
   }
   const mimeType = normalized.mimeType || "application/octet-stream";
   return new Request("https://document-api.internal/internal/ingest", {
