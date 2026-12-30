@@ -80,7 +80,17 @@ def main():
     manifest = {"providers": {}, "files": [], "downloads": []}
     failures = 0
     for provider in ("bale", "rubika"):
-        updates = api("GET", "/archive-provider-updates", params={"provider": provider}).json().get("updates", [])
+        updates = []
+        cursor = None
+        while True:
+            params = {"provider": provider}
+            if cursor:
+                params["cursor"] = cursor
+            page = api("GET", "/archive-provider-updates", params=params).json()
+            updates.extend(page.get("updates", []))
+            cursor = page.get("next_cursor")
+            if not cursor:
+                break
         stats = {"pending": len(updates), "downloaded": 0, "indexed": 0, "failed": 0, "acknowledged": 0}
         for item in updates:
             identity = f'{provider}-{item["message_id"]}-{item["file_id"]}'
