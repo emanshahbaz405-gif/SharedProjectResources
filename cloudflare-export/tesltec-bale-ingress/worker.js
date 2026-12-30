@@ -5,7 +5,8 @@ const canon=v=>String(v||"").toLowerCase().replace(/[^a-z0-9]/g,"");
 async function api(env,method,payload={}){
  const p=env.PROVIDER,token=String(env.BOT_TOKEN||"").trim();
  if(!token)throw Error(p+"_bot_token_missing");
- const base=p==="bale"?"https://tapi.bale.ai/bot"+encodeURIComponent(token)+"/":"https://botapi.rubika.ir/v3/"+encodeURIComponent(token)+"/";
+ const pathToken=p==="bale"?token:encodeURIComponent(token);
+ const base=p==="bale"?"https://tapi.bale.ai/bot"+pathToken+"/":"https://botapi.rubika.ir/v3/"+pathToken+"/";
  const r=await fetch(base+method,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
  const j=await r.json().catch(()=>({}));
  if(!r.ok)throw Error(p+"_"+method+"_http_"+r.status);
