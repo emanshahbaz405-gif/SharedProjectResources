@@ -45,9 +45,10 @@ def api(method, path, *, params=None, payload=None, stream=False):
             continue
         if not response.ok:
             try:
-                detail = response.json().get("error", response.text[:160])
+                body = response.json()
+                detail = body.get("detail") or body.get("error") or response.text[:600]
             except Exception:
-                detail = response.text[:160]
+                detail = response.text[:600]
             raise RuntimeError(f"{path}_http_{response.status_code}:{detail}")
         return response
     raise RuntimeError(last or "provider_api_retry_exhausted")
@@ -155,7 +156,7 @@ def main():
             except Exception as exc:
                 failures += 1
                 stats["failed"] += 1
-                error = str(exc)[:300]
+                error = str(exc)[:700]
                 print(json.dumps({"provider": provider, "message_id": item.get("message_id"),
                                   "file_id": item.get("file_id"), "status": "failed", "error": error},
                                  ensure_ascii=False))
