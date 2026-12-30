@@ -70,7 +70,7 @@ jobs:
       - name: Validate shared archive readers
         run: |
           python -m py_compile scripts/telegram_archive_reader.py scripts/provider_archive_reader.py
-          python -m unittest discover -s scripts -p 'test_telegram_bot_api_limit.py'
+          python -m unittest discover -s scripts -p 'test_*.py'
 
       - name: Download channel files and safely extract ZIP archives
         env:
