@@ -150,7 +150,7 @@ export default {
  if(!["bale","rubika"].includes(p))return json({ok:false,error:"provider_not_configured"},503);
  if(url.pathname==="/health"&&request.method==="GET")return json({ok:true,service:p+"-ingress",provider:p,ready:!!(env.BOT_TOKEN&&env.WEBHOOK_SECRET&&env.UPDATES&&env.DOCUMENT_API&&env.ADMIN_SECRET)});
  if(url.pathname==="/register"&&request.method==="POST"){
-  if((!env.ADMIN_SECRET||request.headers.get("authorization")!=="Bearer "+env.ADMIN_SECRET)&&(!env.BOT_TOKEN||request.headers.get("authorization")!=="Bearer "+env.BOT_TOKEN))return json({ok:false,error:"unauthorized"},401);
+  const auth=request.headers.get("authorization");if((!env.ADMIN_SECRET||auth!=="Bearer "+env.ADMIN_SECRET)&&(!env.DOCUMENT_API_SECRET||auth!=="Bearer "+env.DOCUMENT_API_SECRET)&&(!env.BOT_TOKEN||auth!=="Bearer "+env.BOT_TOKEN))return json({ok:false,error:"unauthorized"},401);
   if(!env.BOT_TOKEN||!env.WEBHOOK_SECRET)return json({ok:false,error:"provider_secrets_missing"},503);
   const publicBase=p==="bale"?"https://tesltec-bale-ingress.ilia-ghasemipor.workers.dev":"https://tesltec-rubika-ingress.ilia-ghasemipor.workers.dev";
   const webhook=publicBase+"/webhook/"+encodeURIComponent(env.WEBHOOK_SECRET);
@@ -163,7 +163,7 @@ export default {
   return json({ok:true,provider:p,webhook:url.origin+"/webhook/[redacted]",registered:true});
  }
  if(url.pathname==="/archive-file"&&request.method==="GET"){
-  if(!env.ADMIN_SECRET||request.headers.get("authorization")!=="Bearer "+env.ADMIN_SECRET)return json({ok:false,error:"unauthorized"},401);
+  const auth=request.headers.get("authorization");if((!env.ADMIN_SECRET||auth!=="Bearer "+env.ADMIN_SECRET)&&(!env.DOCUMENT_API_SECRET||auth!=="Bearer "+env.DOCUMENT_API_SECRET))return json({ok:false,error:"unauthorized"},401);
   const fileId=url.searchParams.get("file_id")||"",name=url.searchParams.get("file_name")||"provider-attachment.bin",mime=url.searchParams.get("mime_type")||"application/octet-stream",size=Number(url.searchParams.get("byte_size")||0);
   if(!fileId)return json({ok:false,error:"file_id_required"},400);
   if(size>MAX)return json({ok:false,error:"attachment_too_large",max_bytes:MAX},413);
