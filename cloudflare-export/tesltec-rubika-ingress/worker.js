@@ -3,7 +3,9 @@ const json=(v,s=200)=>new Response(JSON.stringify(v),{status:s,headers:{"content
 const eq=(a,b)=>{const x=new TextEncoder().encode(String(a)),y=new TextEncoder().encode(String(b));let d=x.length^y.length;for(let i=0;i<Math.max(x.length,y.length);i++)d|=(x[i]||0)^(y[i]||0);return d===0};
 const canon=v=>String(v||"").toLowerCase().replace(/[^a-z0-9]/g,"");
 async function api(env,method,payload={}){
- const p=env.PROVIDER,base=p==="bale"?"https://tapi.bale.ai/bot"+encodeURIComponent(env.BOT_TOKEN)+"/":"https://botapi.rubika.ir/v3/"+encodeURIComponent(env.BOT_TOKEN)+"/";
+ const p=env.PROVIDER,token=String(env.BOT_TOKEN||"").trim();
+ if(!token)throw Error(p+"_bot_token_missing");
+ const base=p==="bale"?"https://tapi.bale.ai/bot"+encodeURIComponent(token)+"/":"https://botapi.rubika.ir/v3/"+encodeURIComponent(token)+"/";
  const r=await fetch(base+method,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
  const j=await r.json().catch(()=>({}));
  if(!r.ok)throw Error(p+"_"+method+"_http_"+r.status);
