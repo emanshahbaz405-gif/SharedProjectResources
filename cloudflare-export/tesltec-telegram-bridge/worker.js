@@ -211,9 +211,7 @@ async function retryPendingTelegramPdfs(env){
 
 export default {
  async scheduled(controller, env) {
-  try { await ensureTelegramWebhook(env); } catch (e) { console.error("telegram_webhook_reconcile_failed", String(e?.message || e).slice(0,240)); }
-  try { await retryPendingTelegramPdfs(env); } catch (e) { console.error("telegram_pdf_retry_failed", String(e?.message || e).slice(0,240)); }
-  // Reconcile dedicated provider ingress endpoints without routing provider traffic through this Worker.
+  // Keep provider registration independent from the Telegram PDF retry queue.
   for (const [provider, ingress] of [
    ["bale", env.BALE_INGRESS],
    ["rubika", env.RUBIKA_INGRESS]
@@ -224,10 +222,13 @@ export default {
     const response = await ingress.fetch(new Request("https://provider-ingress.internal/register", {method:"POST", headers:{authorization:"Bearer "+env.DOCUMENT_API_SECRET}}));
     const result = await response.json().catch(()=>({}));
     if (!response.ok || !result.ok) throw new Error(String(result.error || response.status));
+    console.log(provider+"_webhook_reconcile_succeeded",result.registered===true);
    } catch (e) {
     console.error(provider+"_webhook_reconcile_failed", String(e?.message || e).slice(0,200));
    }
   }
+  try { await ensureTelegramWebhook(env); } catch (e) { console.error("telegram_webhook_reconcile_failed", String(e?.message || e).slice(0,240)); }
+  try { await retryPendingTelegramPdfs(env); } catch (e) { console.error("telegram_pdf_retry_failed", String(e?.message || e).slice(0,240)); }
  },
  async fetch(request, env, ctx) {
   const url = new URL(request.url);
