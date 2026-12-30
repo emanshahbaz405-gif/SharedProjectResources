@@ -42493,7 +42493,7 @@ async function ingestArchiveEntry(body, env) {
   if (!messageId || !uniqueId || !incoming.length || incoming.length > 100) throw Error("archive_entry_metadata_or_pages_invalid");
   const totalText = incoming.reduce((n2, p2) => n2 + String(p2.text || "").length, 0);
   if (totalText > 5 * 1024 * 1024) throw Error("archive_entry_text_too_large");
-  const prior = await env.DB.prepare("SELECT d.document_id,d.status,(SELECT COUNT(*) FROM document_chunks c WHERE c.document_id=d.document_id) AS chunk_count FROM documents d WHERE d.source=? AND d.source_file_unique_id=? LIMIT 1").bind(uniqueId).first();
+  const prior = await env.DB.prepare("SELECT d.document_id,d.status,(SELECT COUNT(*) FROM document_chunks c WHERE c.document_id=d.document_id) AS chunk_count FROM documents d WHERE d.source=? AND d.source_file_unique_id=? LIMIT 1").bind(source, uniqueId).first();
   const docId = prior?.document_id || uuid(), pages = incoming.map((p2, i2) => ({ n: i2 + 1, text: String(p2.text || "").slice(0, 2e5), method: String(p2.method || "archive_text").slice(0, 40) })), parts = [];
   for (const page of pages) for (const content of chunksOf(page.text)) parts.push({ page: page.n, content });
   if (parts.length > 700) throw Error("archive_entry_chunk_limit_exceeded");
@@ -42509,7 +42509,7 @@ async function ingestArchiveEntry(body, env) {
   for (const p2 of pages) stmts.push(env.DB.prepare("INSERT INTO document_pages (document_id,page_number,text_content,extraction_method) VALUES (?,?,?,?)").bind(docId, p2.n, p2.text, p2.method));
   for (let i2 = 0; i2 < parts.length; i2++) stmts.push(env.DB.prepare("INSERT INTO document_chunks (chunk_id,document_id,page_start,page_end,chunk_index,content,content_hash) VALUES (?,?,?,?,?,?,?)").bind(uuid(), docId, parts[i2].page, parts[i2].page, i2, parts[i2].content, await hash(parts[i2].content)));
   for (const pid of ["ilianalift", "tesltec"]) stmts.push(env.DB.prepare("INSERT OR IGNORE INTO project_document_grants (project_id,document_id,granted_by) VALUES (?,?, 'channel-policy')").bind(pid, docId));
-  stmts.push(env.DB.prepare("INSERT INTO ingestion_events (event_id,document_id,event_type,details_json) VALUES (?,?,?,?)").bind(uuid(), docId, prior ? source + "_file_reindexed" : source + "_file_indexed", JSON.stringify({ filename, bytes: byteSize, pages: pages.length, chunks: parts.length, sha256: body.sha256 || null, recovered_empty_index: !!prior })));
+  stmts.push(env.DB.prepare("INSERT INTO ingestion_events (event_id,document_id,event_type,details_json) VALUES (?,?,?,?)").bind(uuid(), docId, prior ? source + "_file_reindexed" : source + "_file_indexed", JSON.stringify({ provider, filename, bytes: byteSize, pages: pages.length, chunks: parts.length, sha256: body.sha256 || null, recovered_empty_index: !!prior })));
   await env.DB.batch(stmts);
   return { document_id: docId, filename, bytes: byteSize, pages: pages.length, chunks: parts.length, status, reindexed: !!prior, projects_granted: ["ilianalift", "tesltec"], original_retained_in: provider === "telegram" ? "Telegram channel" : provider + " source channel" };
 }
