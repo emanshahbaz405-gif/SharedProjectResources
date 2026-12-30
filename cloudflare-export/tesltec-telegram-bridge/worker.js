@@ -513,6 +513,7 @@ export default {
    const provider=url.searchParams.get("provider")||"",chatId=url.searchParams.get("chat_id")||"",mid=url.searchParams.get("message_id")||"",fileId=url.searchParams.get("file_id")||"";
    if(!["bale","rubika"].includes(provider)||!chatId||!mid||!fileId)return json({ok:false,error:"provider_file_parameters_required"},400);
    if(!await env.UPDATES.get("provider-allowed-chat:"+provider+":"+chatId))return json({ok:false,error:"provider_chat_not_approved"},403);
+   try{
    const eventKey="provider-event:"+provider+":"+encodeURIComponent(chatId)+":"+encodeURIComponent(mid)+":"+encodeURIComponent(fileId);
    const raw=await env.UPDATES.get(eventKey);if(!raw)return json({ok:false,error:"provider_event_not_found"},404);
    let record;try{record=JSON.parse(raw)}catch{return json({ok:false,error:"provider_event_corrupt"},500)}
@@ -556,6 +557,7 @@ export default {
    if(!size||size>20*1024*1024)return json({ok:false,error:"provider_download_size_invalid",byte_length:size},413);
    const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
    return new Response(bytes,{headers:{"content-type":p.file.mime||file.headers.get("content-type")||"application/octet-stream","content-disposition":"attachment; filename*=UTF-8''"+encodeURIComponent(p.file.name||provider+"-"+mid+".bin"),"cache-control":"no-store","x-content-type-options":"nosniff"}});
+   }catch(error){const detail=String(error?.message||error).slice(0,400);console.error("archive_provider_file_failed",provider,mid,detail);return json({ok:false,error:"provider_archive_download_failed",detail},502)}
   }
   if(url.pathname==="/archive-provider-ack"&&request.method==="POST"){
    if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
