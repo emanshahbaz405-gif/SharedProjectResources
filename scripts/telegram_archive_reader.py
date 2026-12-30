@@ -457,11 +457,11 @@ def post_archive_api(path, payload, timeout, error_prefix):
     raise RuntimeError(last_error or f"{error_prefix}_retry_exhausted")
 
 
-def index_file(item, oidc_token, channel):
+def index_file(item, oidc_token, channel, provider="telegram"):
     path = ROOT / item["path"]
     pages, kind = extract_index_pages(path)
     if pages is None:
-        summary = f"Binary resource metadata only. Filename: {item['name']}. Extension: {item['extension']}. Bytes: {item['bytes']}. SHA-256: {item['sha256']}. Original binary remains in the Telegram resource channel; geometry is not extracted."
+        summary = f"Binary resource metadata only. Filename: {item['name']}. Extension: {item['extension']}. Bytes: {item['bytes']}. SHA-256: {item['sha256']}. Original binary remains in its source channel; geometry is not extracted."
         pages = [{"text": summary, "method": "binary_metadata", "page_number": 1}]
         kind = "binary_metadata"
     relative = item["path"]
@@ -490,6 +490,7 @@ def index_file(item, oidc_token, channel):
             "mime_type": mimetypes.guess_type(item["name"])[0] or "application/octet-stream",
             "byte_size": item["bytes"],
             "sha256": item["sha256"],
+            "source_provider": provider,
             "source_channel": channel,
             "source_message_id": str(item["source_message_id"]),
             "source_file_unique_id": segment_unique,
