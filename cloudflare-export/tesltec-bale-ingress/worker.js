@@ -30,7 +30,7 @@ async function download(p,env,f){
  let url;
  if(p==="bale"){
   const meta=await api(env,"getFile",{file_id:f.id});if(!meta?.file_path)throw Error("bale_getfile_path_missing");
-  url="https://tapi.bale.ai/file/bot"+encodeURIComponent(env.BOT_TOKEN)+"/"+String(meta.file_path).replace(/^\/+/, "").split("/").map(encodeURIComponent).join("/");
+  url="https://tapi.bale.ai/file/bot"+String(env.BOT_TOKEN||"").trim()+"/"+String(meta.file_path).replace(/^\/+/, "").split("/").map(encodeURIComponent).join("/");
  }else{
   const meta=await api(env,"getFile",{file_id:f.id});url=meta?.download_url;
   if(typeof url!=="string")throw Error("rubika_download_url_missing");
