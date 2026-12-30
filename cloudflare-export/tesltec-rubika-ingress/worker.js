@@ -65,16 +65,22 @@ async function download(p,env,f){
  const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length}
  return {bytes};
 }
+function inlineIndexable(file){
+ const mime=String(file?.mime||"").toLowerCase().split(";")[0],name=String(file?.name||"").toLowerCase();
+ const ext=name.includes(".")?name.slice(name.lastIndexOf(".")+1):"";
+ return mime==="application/pdf"||ext==="pdf"||mime.startsWith("text/")||["application/json","application/xml","application/yaml","application/x-yaml","application/step","model/step","application/dxf","application/octet-stream"].includes(mime)||["txt","md","csv","json","xml","yaml","yml","html","htm","ini","cfg","log","step","stp","igs","iges","dxf","patch","diff"].includes(ext);
+}
 async function ingest(p,env,x){
  const done="provider-done:"+p+":"+x.chat+":"+x.id+":"+(x.file?.id||"no-file");
  if(await env.UPDATES.get(done))return {status:"duplicate"};
  if(!x.file?.id)return {status:"no_file"};
- if((x.file.mime||"").toLowerCase()!=="application/pdf"&&!String(x.file.name||"").toLowerCase().endsWith(".pdf"))return {status:"ignored_non_pdf"};
- if(Number(x.file.size||0)>MAX)throw Error("pdf_exceeds_20_mib");
+ if(!inlineIndexable(x.file))return {status:"archive_processing_required",mime_type:x.file.mime||null,file_name:x.file.name||null};
+ if(Number(x.file.size||0)>MAX)throw Error("attachment_exceeds_20_mib");
  const got=await download(p,env,x.file);if(got.pendingHost)return {status:"download_host_approval_required",host:got.pendingHost};
- const b=got.bytes;if(b.length<5||b[0]!==37||b[1]!==80||b[2]!==68||b[3]!==70||b[4]!==45)throw Error("downloaded_file_not_pdf");
+ const b=got.bytes,mime=String(x.file.mime||"application/octet-stream").toLowerCase().split(";")[0],isPdf=mime==="application/pdf"||String(x.file.name||"").toLowerCase().endsWith(".pdf");
+ if(isPdf&&(b.length<5||b[0]!==37||b[1]!==80||b[2]!==68||b[3]!==70||b[4]!==45))throw Error("downloaded_file_not_pdf");
  if(!env.DOCUMENT_API||!env.DOCUMENT_API_SECRET)throw Error("document_api_binding_or_secret_missing");
- const req=new Request("https://document-api.internal/internal/ingest",{method:"POST",headers:{authorization:"Bearer "+env.DOCUMENT_API_SECRET,"content-type":"application/pdf","x-source-provider":p,"x-source-channel":x.chat,"x-source-message-id":x.id,"x-source-file-unique-id":x.file.id,"x-file-name":encodeURIComponent(x.file.name||p+"-document.pdf")},body:b});
+ const req=new Request("https://document-api.internal/internal/ingest",{method:"POST",headers:{authorization:"Bearer "+env.DOCUMENT_API_SECRET,"content-type":mime,"x-source-provider":p,"x-source-channel":x.chat,"x-source-message-id":x.id,"x-source-file-unique-id":x.file.id,"x-file-name":encodeURIComponent(x.file.name||p+"-attachment")},body:b});
  const response=await env.DOCUMENT_API.fetch(req),raw=await response.text();let result;try{result=JSON.parse(raw)}catch{result={error:raw.slice(0,200)}}
  if(!response.ok||!result.ok)throw Error("document_api_ingest_failed:"+response.status+":"+String(result.error||"unknown").slice(0,160));
  await env.UPDATES.put(done,JSON.stringify({status:"success",provider:p,chat_id:x.chat,message_id:x.id,ingested_at:new Date().toISOString()}),{expirationTtl:7776000});
@@ -85,8 +91,7 @@ async function retryPending(p,env){
  for(const item of listed.keys||[]){
   const record=await env.UPDATES.get(item.name,"json");
   if(!record?.raw||!record.file?.id)continue;
-  const isPdf=(record.file.mime||"").toLowerCase()==="application/pdf"||String(record.file.name||"").toLowerCase().endsWith(".pdf");
-  if(!isPdf||!record.chat_id||!(await env.UPDATES.get("provider-allowed-chat:"+p+":"+record.chat_id)))continue;
+  if(!inlineIndexable(record.file)||!record.chat_id||!(await env.UPDATES.get("provider-allowed-chat:"+p+":"+record.chat_id)))continue;
   if(record.status==="success"||record.result?.status==="success")continue;
   const done="provider-done:"+p+":"+record.chat_id+":"+record.message_id+":"+record.file.id;
   if(await env.UPDATES.get(done))continue;
