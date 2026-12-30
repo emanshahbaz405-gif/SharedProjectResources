@@ -479,7 +479,8 @@ def index_file(item, oidc_token, channel, provider="telegram"):
         first_page = int(segment[0].get("page_number", 1))
         last_page = int(segment[-1].get("page_number", first_page))
         segment_name = item["name"]
-        segment_unique = "archive:" + unique + (":text-v2" if path.suffix.lower() in {".patch", ".diff"} else "")
+        segment_suffix = ":text-v2" if path.suffix.lower() in {".patch", ".diff"} else (":image-ocr-v2" if path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp"} else "")
+        segment_unique = "archive:" + unique + segment_suffix
         if path.suffix.lower() == ".pdf":
             segment_name = f"{item['name']} [pages {first_page}-{last_page}]"
             segment_unique += f":pages:{first_page}-{last_page}"
