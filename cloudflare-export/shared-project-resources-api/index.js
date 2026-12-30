@@ -42481,6 +42481,9 @@ async function getProject(r2, e2) {
 __name(getProject, "getProject");
 async function ingestArchiveEntry(body, env) {
   const filename = String(body.filename || "archive-entry.txt").replaceAll("\\", "/").split("/").pop().slice(0, 240);
+  const provider = String(body.source_provider || "telegram").toLowerCase();
+  if (!["telegram", "bale", "rubika"].includes(provider)) throw Error("unsupported_archive_provider");
+  const source = provider === "telegram" ? "telegram_archive" : provider + "_archive";
   const channel = String(body.source_channel || "SiteResourcesilianalif").slice(0, 128);
   const messageId = String(body.source_message_id || "").slice(0, 64) || null;
   const uniqueId = String(body.source_file_unique_id || "").slice(0, 240) || null;
@@ -42490,7 +42493,7 @@ async function ingestArchiveEntry(body, env) {
   if (!messageId || !uniqueId || !incoming.length || incoming.length > 100) throw Error("archive_entry_metadata_or_pages_invalid");
   const totalText = incoming.reduce((n2, p2) => n2 + String(p2.text || "").length, 0);
   if (totalText > 5 * 1024 * 1024) throw Error("archive_entry_text_too_large");
-  const prior = await env.DB.prepare("SELECT d.document_id,d.status,(SELECT COUNT(*) FROM document_chunks c WHERE c.document_id=d.document_id) AS chunk_count FROM documents d WHERE d.source='telegram_archive' AND d.source_file_unique_id=? LIMIT 1").bind(uniqueId).first();
+  const prior = await env.DB.prepare("SELECT d.document_id,d.status,(SELECT COUNT(*) FROM document_chunks c WHERE c.document_id=d.document_id) AS chunk_count FROM documents d WHERE d.source=? AND d.source_file_unique_id=? LIMIT 1").bind(uniqueId).first();
   const docId = prior?.document_id || uuid(), pages = incoming.map((p2, i2) => ({ n: i2 + 1, text: String(p2.text || "").slice(0, 2e5), method: String(p2.method || "archive_text").slice(0, 40) })), parts = [];
   for (const page of pages) for (const content of chunksOf(page.text)) parts.push({ page: page.n, content });
   if (parts.length > 700) throw Error("archive_entry_chunk_limit_exceeded");
@@ -42501,14 +42504,14 @@ async function ingestArchiveEntry(body, env) {
     stmts.push(env.DB.prepare("DELETE FROM document_pages WHERE document_id=?").bind(docId));
     stmts.push(env.DB.prepare("UPDATE documents SET original_filename=?,mime_type=?,byte_size=?,sha256=?,status=?,page_count=? WHERE document_id=?").bind(filename, mime, byteSize, String(body.sha256 || "").slice(0, 64) || null, status, pages.length, docId));
   } else {
-    stmts.push(env.DB.prepare("INSERT INTO documents (document_id,source,source_channel,source_message_id,source_file_unique_id,original_filename,mime_type,byte_size,sha256,status,page_count) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(docId, "telegram_archive", channel, messageId, uniqueId, filename, mime, byteSize, String(body.sha256 || "").slice(0, 64) || null, status, pages.length));
+    stmts.push(env.DB.prepare("INSERT INTO documents (document_id,source,source_channel,source_message_id,source_file_unique_id,original_filename,mime_type,byte_size,sha256,status,page_count) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(docId, source, channel, messageId, uniqueId, filename, mime, byteSize, String(body.sha256 || '').slice(0, 64) || null, status, pages.length));
   }
   for (const p2 of pages) stmts.push(env.DB.prepare("INSERT INTO document_pages (document_id,page_number,text_content,extraction_method) VALUES (?,?,?,?)").bind(docId, p2.n, p2.text, p2.method));
   for (let i2 = 0; i2 < parts.length; i2++) stmts.push(env.DB.prepare("INSERT INTO document_chunks (chunk_id,document_id,page_start,page_end,chunk_index,content,content_hash) VALUES (?,?,?,?,?,?,?)").bind(uuid(), docId, parts[i2].page, parts[i2].page, i2, parts[i2].content, await hash(parts[i2].content)));
   for (const pid of ["ilianalift", "tesltec"]) stmts.push(env.DB.prepare("INSERT OR IGNORE INTO project_document_grants (project_id,document_id,granted_by) VALUES (?,?, 'channel-policy')").bind(pid, docId));
-  stmts.push(env.DB.prepare("INSERT INTO ingestion_events (event_id,document_id,event_type,details_json) VALUES (?,?,?,?)").bind(uuid(), docId, prior ? "telegram_archive_file_reindexed" : "telegram_archive_file_indexed", JSON.stringify({ filename, bytes: byteSize, pages: pages.length, chunks: parts.length, sha256: body.sha256 || null, recovered_empty_index: !!prior })));
+  stmts.push(env.DB.prepare("INSERT INTO ingestion_events (event_id,document_id,event_type,details_json) VALUES (?,?,?,?)").bind(uuid(), docId, prior ? source + "_file_reindexed" : source + "_file_indexed", JSON.stringify({ filename, bytes: byteSize, pages: pages.length, chunks: parts.length, sha256: body.sha256 || null, recovered_empty_index: !!prior })));
   await env.DB.batch(stmts);
-  return { document_id: docId, filename, bytes: byteSize, pages: pages.length, chunks: parts.length, status, reindexed: !!prior, projects_granted: ["ilianalift", "tesltec"], original_retained_in: "Telegram channel" };
+  return { document_id: docId, filename, bytes: byteSize, pages: pages.length, chunks: parts.length, status, reindexed: !!prior, projects_granted: ["ilianalift", "tesltec"], original_retained_in: provider === "telegram" ? "Telegram channel" : provider + " source channel" };
 }
 __name(ingestArchiveEntry, "ingestArchiveEntry");
 async function ingest(request, env, source = "telegram") {
