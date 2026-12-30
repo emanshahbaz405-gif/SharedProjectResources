@@ -260,8 +260,8 @@ export default {
   ]) {
    try {
     if (!ingress || typeof ingress.fetch !== "function") throw new Error(provider+"_service_binding_missing");
-    if (!env.ADMIN_SECRET) throw new Error("shared_admin_secret_missing");
-    const response = await ingress.fetch(new Request("https://provider-ingress.internal/register", {method:"POST", headers:{authorization:"Bearer "+env.ADMIN_SECRET}}));
+    if (!env.DOCUMENT_API_SECRET) throw new Error("document_api_secret_missing");
+    const response = await ingress.fetch(new Request("https://provider-ingress.internal/register", {method:"POST", headers:{authorization:"Bearer "+env.DOCUMENT_API_SECRET}}));
     const result = await response.json().catch(()=>({}));
     if (!response.ok || !result.ok) throw new Error(String(result.error || response.status));
    } catch (e) {
@@ -521,13 +521,13 @@ export default {
     if(Number(file.size||0)>20*1024*1024)return json({ok:false,error:"provider_file_exceeds_20_mib",max_bytes:20*1024*1024},413);
     const ingress=provider==="bale"?env.BALE_INGRESS:env.RUBIKA_INGRESS;
     if(!ingress||typeof ingress.fetch!=="function")return json({ok:false,error:"provider_ingress_service_binding_missing"},503);
-    if(!env.ADMIN_SECRET)return json({ok:false,error:"bridge_admin_secret_missing"},503);
+    if(!env.DOCUMENT_API_SECRET)return json({ok:false,error:"bridge_document_api_secret_missing"},503);
     const target=new URL("https://provider-ingress.internal/archive-file");
     target.searchParams.set("file_id",fileId);
     target.searchParams.set("file_name",file.name||provider+"-"+mid+".bin");
     target.searchParams.set("mime_type",file.mime||"application/octet-stream");
     target.searchParams.set("byte_size",String(file.size||0));
-    const response=await ingress.fetch(new Request(target,{method:"GET",headers:{authorization:"Bearer "+env.ADMIN_SECRET}}));
+    const response=await ingress.fetch(new Request(target,{method:"GET",headers:{authorization:"Bearer "+env.DOCUMENT_API_SECRET}}));
     if(!response.ok){const detail=(await response.text()).slice(0,500);return json({ok:false,error:"provider_ingress_download_failed",detail},response.status===401||response.status===403?response.status:502)}
     const bytes=await response.arrayBuffer();
     if(!bytes.byteLength||bytes.byteLength>20*1024*1024)return json({ok:false,error:"provider_download_size_invalid",byte_length:bytes.byteLength},413);
