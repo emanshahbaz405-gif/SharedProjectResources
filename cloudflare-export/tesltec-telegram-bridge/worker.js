@@ -528,7 +528,7 @@ export default {
    if(provider==="bale"){
     const meta=await providerApi("bale",env.BALE_BOT_TOKEN,"getFile",{file_id:fileId});
     if(!meta?.file_path)return json({ok:false,error:"bale_file_path_missing"},502);
-    const path=String(meta.file_path).replace(/^\\/+/, "").split("/").map(encodeURIComponent).join("/");
+    const path=String(meta.file_path).replace(/^\/+/, "").split("/").map(encodeURIComponent).join("/");
     downloadUrl="https://tapi.bale.ai/file/bot"+encodeURIComponent(env.BALE_BOT_TOKEN)+"/"+path;
    }else{
     const meta=await providerApi("rubika",env.RUBIKA_BOT_TOKEN,"getFile",{file_id:fileId});
