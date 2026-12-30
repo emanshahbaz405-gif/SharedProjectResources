@@ -27,7 +27,9 @@ function providerSafeEqual(a,b){
 }
 function providerCanonical(v){return String(v||"").toLowerCase().replace(/[^a-z0-9]/g,"");}
 async function providerApi(provider,token,method,payload={}){
- const base=provider==="bale"?"https://tapi.bale.ai/bot"+encodeURIComponent(token)+"/":"https://botapi.rubika.ir/v3/"+encodeURIComponent(token)+"/";
+ const normalizedToken=String(token||"").trim();
+ if(!normalizedToken)throw new Error(provider+"_bot_token_missing");
+ const base=provider==="bale"?"https://tapi.bale.ai/bot"+encodeURIComponent(normalizedToken)+"/":"https://botapi.rubika.ir/v3/"+encodeURIComponent(normalizedToken)+"/";
  const r=await fetch(base+method,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
  const j=await r.json().catch(()=>({}));
  if(!r.ok)throw new Error(provider+"_"+method+"_http_"+r.status);
