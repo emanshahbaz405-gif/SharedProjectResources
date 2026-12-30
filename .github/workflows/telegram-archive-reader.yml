@@ -58,6 +58,7 @@ jobs:
           python -m pip install --disable-pip-version-check "requests==2.32.5" "pypdf>=5.0,<6" "cryptography>=3.1" "cadquery-ocp-novtk==8.0.1.1.0" "faster-whisper==1.1.1"
 
       - name: Publish archive run status (running)
+        continue-on-error: true
         env:
           BRIDGE_URL: "https://tesltec-telegram-bridge.ilia-ghasemipor.workers.dev"
           RUN_STATUS: running
@@ -101,6 +102,7 @@ jobs:
 
       - name: Publish archive run final status
         if: always()
+        continue-on-error: true
         env:
           BRIDGE_URL: "https://tesltec-telegram-bridge.ilia-ghasemipor.workers.dev"
           RUN_STATUS: ${{ job.status }}
