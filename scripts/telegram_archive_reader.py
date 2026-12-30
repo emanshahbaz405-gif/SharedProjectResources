@@ -278,16 +278,10 @@ def download_large_file_mtproto(oidc_token, channel, message_id, target):
 
 
 def download_with_size_fallback(oidc_token, channel, message_id, target, file_unique_id=None, reported_size=0):
-    """Prefer the existing Bot API path; use MTProto for oversized or rejected files."""
+    """Use the hosted Bot API only; this pipeline intentionally caps files at 20 MiB."""
     if int(reported_size or 0) > 20 * 1024 * 1024:
-        return download_large_file_mtproto(oidc_token, channel, message_id, target)
-    try:
-        return download_file(oidc_token, message_id, target, file_unique_id)
-    except RuntimeError as exc:
-        reason = str(exc)
-        if "telegram_hosted_bot_api_file_limit" not in reason and "telegram_file_unavailable" not in reason:
-            raise
-        return download_large_file_mtproto(oidc_token, channel, message_id, target)
+        raise RuntimeError("telegram_file_exceeds_20_mib")
+    return download_file(oidc_token, message_id, target, file_unique_id)
 
 
 def split_text_pages(value, method):
