@@ -69,7 +69,7 @@ async function download(p,env,f){
 function inlineIndexable(file){
  const mime=String(file?.mime||"").toLowerCase().split(";")[0],name=String(file?.name||"").toLowerCase();
  const ext=name.includes(".")?name.slice(name.lastIndexOf(".")+1):"";
- return mime==="application/pdf"||ext==="pdf"||mime.startsWith("text/")||["application/json","application/xml","application/yaml","application/x-yaml","application/step","model/step","application/dxf"].includes(mime)||["txt","md","csv","json","xml","yaml","yml","html","htm","ini","cfg","log","step","stp","igs","iges","dxf","patch","diff"].includes(ext);
+ return mime.startsWith("text/")||["application/json","application/xml","application/yaml","application/x-yaml","application/step","model/step","application/dxf"].includes(mime)||["txt","md","csv","json","xml","yaml","yml","html","htm","ini","cfg","log","step","stp","igs","iges","dxf","patch","diff"].includes(ext);
 }
 async function ingest(p,env,x){
  const done="provider-done:"+p+":"+x.chat+":"+x.id+":"+(x.file?.id||"no-file");
