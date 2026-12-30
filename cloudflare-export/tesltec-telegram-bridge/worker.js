@@ -493,7 +493,8 @@ export default {
    if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
    const provider=url.searchParams.get("provider")||"";
    if(!["bale","rubika"].includes(provider))return json({ok:false,error:"invalid_provider"},400);
-   const list=await env.UPDATES.list({prefix:"provider-event:"+provider+":",limit:1000}),updates=[];
+   const cursor=url.searchParams.get("cursor")||undefined;
+   const list=await env.UPDATES.list({prefix:"provider-event:"+provider+":",limit:1000,cursor}),updates=[];
    for(const key of list.keys){
     const raw=await env.UPDATES.get(key.name);if(!raw)continue;
     let record;try{record=JSON.parse(raw)}catch{continue}
@@ -505,7 +506,7 @@ export default {
     if(Number(record.file.size||0)>20*1024*1024)continue;
     updates.push({provider,chat_id:chat,message_id:String(record.message_id),file_id:String(record.file.id),file_name:record.file.name||null,mime_type:record.file.mime||null,byte_size:Number(record.file.size||0),received_at:record.received_at||null});
    }
-   return json({ok:true,provider,updates});
+   return json({ok:true,provider,updates,next_cursor:list.list_complete?null:(list.cursor||null)});
   }
   if(url.pathname==="/archive-provider-file"&&request.method==="GET"){
    if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
