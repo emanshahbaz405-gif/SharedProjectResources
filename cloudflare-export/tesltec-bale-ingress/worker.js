@@ -14,13 +14,14 @@ function parts(p,raw){
  const u=p==="rubika"?(raw?.update||raw):raw;
  if(p==="bale"){
   const m=u?.channel_post||u?.message;if(!m?.chat||m.message_id==null)return null;
-  const f=m.document||m.video||m.audio||m.voice||m.animation||(Array.isArray(m.photo)?[...m.photo].reverse().find(x=>x?.file_id):null);
+  const f=m.document||m.video||m.audio||m.voice||m.animation||(Array.isArray(m.photo)?[...m.photo].reverse().find(x=>x?.file_id):m.photo)||null;
   return {raw:u,message:m,chat:String(m.chat.id),title:m.chat.title||null,username:m.chat.username||null,id:String(m.message_id),file:f?{id:f.file_id,name:f.file_name||null,mime:f.mime_type||(m.photo?"image/jpeg":null),size:f.file_size||null}:null};
  }
  const m=u?.new_message||raw?.inline_message||u?.inline_message,chat=u?.chat_id??m?.chat_id;
  if(!m||!chat||(u?.type!=="NewMessage"&&!raw?.inline_message&&!u?.inline_message))return null;
- const f=m.file||m.document||null;
- return {raw:u,message:m,chat:String(chat),title:null,username:null,id:String(m.message_id||""),file:f?{id:f.file_id,name:f.file_name||f.name||null,mime:f.mime_type||null,size:f.size||f.file_size||null}:null};
+ const rawFile=m.file||m.document||m.video||m.audio||m.photo||null;
+ const f=Array.isArray(rawFile)?rawFile.at(-1):rawFile;
+ return {raw:u,message:m,chat:String(chat),title:null,username:null,id:String(m.message_id||""),file:f?{id:f.file_id||f.fileId||null,name:f.file_name||f.name||(m.photo?"photo-"+(m.message_id||"file")+".jpg":null),mime:f.mime_type||f.mimeType||(m.photo?"image/jpeg":null),size:f.size||f.file_size||f.file_size_bytes||null}:null};
 }
 async function download(p,env,f){
  let url;
@@ -68,7 +69,7 @@ async function download(p,env,f){
 function inlineIndexable(file){
  const mime=String(file?.mime||"").toLowerCase().split(";")[0],name=String(file?.name||"").toLowerCase();
  const ext=name.includes(".")?name.slice(name.lastIndexOf(".")+1):"";
- return mime==="application/pdf"||ext==="pdf"||mime.startsWith("text/")||["application/json","application/xml","application/yaml","application/x-yaml","application/step","model/step","application/dxf","application/octet-stream"].includes(mime)||["txt","md","csv","json","xml","yaml","yml","html","htm","ini","cfg","log","step","stp","igs","iges","dxf","patch","diff"].includes(ext);
+ return mime==="application/pdf"||ext==="pdf"||mime.startsWith("text/")||["application/json","application/xml","application/yaml","application/x-yaml","application/step","model/step","application/dxf"].includes(mime)||["txt","md","csv","json","xml","yaml","yml","html","htm","ini","cfg","log","step","stp","igs","iges","dxf","patch","diff"].includes(ext);
 }
 async function ingest(p,env,x){
  const done="provider-done:"+p+":"+x.chat+":"+x.id+":"+(x.file?.id||"no-file");
