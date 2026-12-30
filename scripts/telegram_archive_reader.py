@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Download Telegram resources, safely unpack ZIPs, and index extracted text in shared D1."""
+import csv
 import hashlib
+import io
 import json
 import mimetypes
 import os
@@ -13,6 +15,7 @@ from pathlib import Path, PurePosixPath
 
 import requests
 from pypdf import PdfReader
+from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 
 ROOT = Path("work")
 INBOX = ROOT / "telegram-originals"
@@ -273,6 +276,76 @@ def extract_av_text(path: Path):
     return pages, "video_audio_visual" if ext in video_ext else "audio_transcription"
 
 
+def _tesseract_image_candidate(image_path: Path, psm: int):
+    result = subprocess.run(
+        ["tesseract", str(image_path), "stdout", "-l", "fas+eng", "--oem", "1",
+         "--psm", str(psm), "tsv"],
+        check=False, capture_output=True, text=True, timeout=180,
+    )
+    if result.returncode != 0:
+        raise ValueError("image OCR failed:" + result.stderr[-180:])
+    rows = csv.DictReader(io.StringIO(result.stdout), delimiter="\\t")
+    words, confidences = [], []
+    for row in rows:
+        word = (row.get("text") or "").strip()
+        try:
+            confidence = float(row.get("conf", "-1"))
+        except (TypeError, ValueError):
+            confidence = -1
+        if word and confidence >= 0:
+            words.append(word)
+            confidences.append(confidence)
+    text_value = " ".join(words).strip()
+    confidence = round(sum(confidences) / len(confidences), 1) if confidences else None
+    return text_value, confidence, len(words)
+
+
+def recognize_image(path: Path):
+    """Run Persian-first OCR over normalized image variants and retain measurable quality."""
+    with Image.open(path) as source:
+        image = ImageOps.exif_transpose(source).convert("RGB")
+        # Upscale small screenshots/scans while bounding memory and CPU use.
+        longest = max(image.size)
+        if longest < 2200:
+            scale = min(2.0, 2200 / max(1, longest))
+            image = image.resize((int(image.width * scale), int(image.height * scale)), Image.Resampling.LANCZOS)
+        gray = ImageOps.grayscale(image)
+        enhanced = ImageOps.autocontrast(gray)
+        enhanced = ImageEnhance.Contrast(enhanced).enhance(1.35)
+        enhanced = enhanced.filter(ImageFilter.UnsharpMask(radius=1.5, percent=140, threshold=3))
+        threshold = enhanced.point(lambda px: 255 if px > 175 else 0)
+        variants = [("gray", gray), ("enhanced", enhanced), ("threshold", threshold)]
+
+        candidates = []
+        with tempfile.TemporaryDirectory(prefix="image-ocr-") as tmp:
+            tmpdir = Path(tmp)
+            for variant_name, variant in variants:
+                candidate_path = tmpdir / f"{variant_name}.png"
+                variant.save(candidate_path, format="PNG", optimize=True)
+                for psm in (6, 11):
+                    text_value, confidence, word_count = _tesseract_image_candidate(candidate_path, psm)
+                    # Confidence leads; word coverage breaks close ties without rewarding noise excessively.
+                    score = (confidence if confidence is not None else 0) + min(word_count, 40) * 0.08
+                    candidates.append({
+                        "text": text_value, "confidence": confidence, "word_count": word_count,
+                        "score": score, "variant": variant_name, "psm": psm,
+                    })
+    best = max(candidates, key=lambda item: item["score"]) if candidates else {
+        "text": "", "confidence": None, "word_count": 0, "variant": "none", "psm": None,
+    }
+    text_value = best["text"].strip()
+    quality_ok = bool(text_value) and len(text_value) >= 20 and best["word_count"] >= 4 and (
+        best["confidence"] is not None and best["confidence"] >= 45
+    )
+    quality = "pass" if quality_ok else "review"
+    method = "image_ocr_fas_eng_v2" if quality_ok else "image_ocr_low_quality_review_v2"
+    return {
+        "text": text_value, "method": method, "ocr_confidence": best["confidence"],
+        "ocr_quality": quality, "ocr_word_count": best["word_count"],
+        "ocr_variant": best["variant"], "ocr_psm": best["psm"],
+    }
+
+
 def extract_index_pages(path: Path):
     ext = path.suffix.lower()
     av = extract_av_text(path)
@@ -312,16 +385,20 @@ def extract_index_pages(path: Path):
                 pages.append({"text": f"[Original PDF page {page_number}]\n{value}", "method": method, "page_number": page_number})
         return pages, "pdf_ocr" if ocr_count else "pdf"
     if ext in {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".bmp"}:
-        recognized = subprocess.run(["tesseract", str(path), "stdout", "-l", "fas+eng+chi_sim", "--psm", "11"], check=False, capture_output=True, text=True, timeout=180)
-        if recognized.returncode != 0:
-            raise ValueError(f"image OCR failed: {recognized.stderr[-180:]}")
-        text = recognized.stdout.strip()
-        if not text:
-            text = (f"Image OCR completed but no readable text was detected. "
-                    f"Filename: {path.name}. Bytes: {path.stat().st_size}. "
-                    f"SHA-256: {sha256(path)}.")
-            return split_text_pages(text, "image_ocr_no_text"), "image_ocr_no_text"
-        return split_text_pages(text, "image_ocr_fas_eng_chi_sim"), "image_ocr"
+        recognized = recognize_image(path)
+        if not recognized["text"]:
+            fallback = (f"Image OCR completed but no readable text was detected. "
+                        f"Filename: {path.name}. Bytes: {path.stat().st_size}. "
+                        f"SHA-256: {sha256(path)}.")
+            page = {"text": fallback, "method": "image_ocr_no_text_review_v2",
+                    "ocr_confidence": recognized["ocr_confidence"], "ocr_quality": "review",
+                    "ocr_word_count": recognized["ocr_word_count"]}
+            return [page], "image_ocr_no_text"
+        page = {key: recognized[key] for key in (
+            "text", "method", "ocr_confidence", "ocr_quality", "ocr_word_count",
+            "ocr_variant", "ocr_psm"
+        )}
+        return [page], "image_ocr"
     raw = path.read_bytes()
     if b"\x00" in raw[:8192]:
         return None, "binary_content"
