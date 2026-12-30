@@ -530,10 +530,31 @@ export default {
     const u=new URL(downloadUrl),hosts=JSON.parse(await env.UPDATES.get("provider-download-hosts:rubika")||"[]");
     if(u.protocol!=="https:"||u.username||u.password||(u.port&&u.port!=="443")||!hosts.includes(u.hostname.toLowerCase()))return json({ok:false,error:"rubika_download_host_not_allowed"},403);
    }
-   const u=new URL(downloadUrl);
-   if(u.protocol!=="https:"||u.username||u.password||(u.port&&u.port!=="443")||(provider==="bale"&&u.hostname!=="tapi.bale.ai"))return json({ok:false,error:"provider_download_url_not_allowed"},403);
-   const file=await fetch(downloadUrl,{redirect:"error"});if(!file.ok)return json({ok:false,error:"provider_download_http_"+file.status},502);
-   const bytes=await file.arrayBuffer();if(!bytes.byteLength||bytes.byteLength>20*1024*1024)return json({ok:false,error:"provider_download_size_invalid",byte_length:bytes.byteLength},413);
+   const allowedHosts=provider==="rubika"?JSON.parse(await env.UPDATES.get("provider-download-hosts:rubika")||"[]"):["tapi.bale.ai"];
+   let currentUrl=downloadUrl,file=null;
+   for(let hop=0;hop<=5;hop++){
+    const current=new URL(currentUrl),host=current.hostname.toLowerCase();
+    if(current.protocol!=="https:"||current.username||current.password||(current.port&&current.port!=="443"))return json({ok:false,error:"provider_download_redirect_url_not_allowed"},403);
+    if(!allowedHosts.includes(host)){
+     if(provider==="rubika")await env.UPDATES.put("provider-host-pending:rubika:"+host,JSON.stringify({provider,host,seen_at:new Date().toISOString(),redirect_from:new URL(downloadUrl).hostname}),{expirationTtl:2592000});
+     return json({ok:false,error:"provider_download_host_not_allowed",host},403);
+    }
+    file=await fetch(currentUrl,{redirect:"manual"});
+    if(![301,302,303,307,308].includes(file.status))break;
+    const location=file.headers.get("location");
+    if(!location)return json({ok:false,error:"provider_download_redirect_location_missing"},502);
+    if(hop===5)return json({ok:false,error:"provider_download_redirect_limit_exceeded"},502);
+    currentUrl=new URL(location,currentUrl).toString();
+   }
+   if(!file?.ok)return json({ok:false,error:"provider_download_http_"+file?.status},502);
+   const declared=Number(file.headers.get("content-length"));
+   if(Number.isFinite(declared)&&declared>20*1024*1024)return json({ok:false,error:"provider_download_size_invalid",byte_length:declared},413);
+   const reader=file.body?.getReader();let chunks=[],size=0;
+   if(reader){
+    while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>20*1024*1024){await reader.cancel();return json({ok:false,error:"provider_download_size_invalid",byte_length:size},413)}chunks.push(value)}
+   }else{const b=new Uint8Array(await file.arrayBuffer());size=b.byteLength;chunks=[b];}
+   if(!size||size>20*1024*1024)return json({ok:false,error:"provider_download_size_invalid",byte_length:size},413);
+   const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
    return new Response(bytes,{headers:{"content-type":p.file.mime||file.headers.get("content-type")||"application/octet-stream","content-disposition":"attachment; filename*=UTF-8''"+encodeURIComponent(p.file.name||provider+"-"+mid+".bin"),"cache-control":"no-store","x-content-type-options":"nosniff"}});
   }
   if(url.pathname==="/archive-provider-ack"&&request.method==="POST"){
