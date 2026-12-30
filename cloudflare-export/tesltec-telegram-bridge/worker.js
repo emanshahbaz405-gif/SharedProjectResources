@@ -514,49 +514,24 @@ export default {
    if(!["bale","rubika"].includes(provider)||!chatId||!mid||!fileId)return json({ok:false,error:"provider_file_parameters_required"},400);
    if(!await env.UPDATES.get("provider-allowed-chat:"+provider+":"+chatId))return json({ok:false,error:"provider_chat_not_approved"},403);
    try{
-   const eventKey="provider-event:"+provider+":"+encodeURIComponent(chatId)+":"+encodeURIComponent(mid)+":"+encodeURIComponent(fileId);
-   const raw=await env.UPDATES.get(eventKey);if(!raw)return json({ok:false,error:"provider_event_not_found"},404);
-   let record;try{record=JSON.parse(raw)}catch{return json({ok:false,error:"provider_event_corrupt"},500)}
-   const p=providerParts(provider,record.raw);if(!p?.file?.id||String(p.file.id)!==fileId)return json({ok:false,error:"provider_file_mismatch"},403);
-   if(Number(p.file.size||0)>20*1024*1024)return json({ok:false,error:"provider_file_exceeds_20_mib",max_bytes:20*1024*1024},413);
-   let downloadUrl;
-   if(provider==="bale"){
-    const meta=await providerApi("bale",env.BALE_BOT_TOKEN,"getFile",{file_id:fileId});
-    if(!meta?.file_path)return json({ok:false,error:"bale_file_path_missing"},502);
-    const path=String(meta.file_path).replace(/^\/+/, "").split("/").map(encodeURIComponent).join("/");
-    downloadUrl="https://tapi.bale.ai/file/bot"+encodeURIComponent(env.BALE_BOT_TOKEN)+"/"+path;
-   }else{
-    const meta=await providerApi("rubika",env.RUBIKA_BOT_TOKEN,"getFile",{file_id:fileId});
-    downloadUrl=meta?.download_url;if(typeof downloadUrl!=="string")return json({ok:false,error:"rubika_download_url_missing"},502);
-    const u=new URL(downloadUrl),hosts=JSON.parse(await env.UPDATES.get("provider-download-hosts:rubika")||"[]");
-    if(u.protocol!=="https:"||u.username||u.password||(u.port&&u.port!=="443")||!hosts.includes(u.hostname.toLowerCase()))return json({ok:false,error:"rubika_download_host_not_allowed"},403);
-   }
-   const allowedHosts=provider==="rubika"?JSON.parse(await env.UPDATES.get("provider-download-hosts:rubika")||"[]"):["tapi.bale.ai"];
-   let currentUrl=downloadUrl,file=null;
-   for(let hop=0;hop<=5;hop++){
-    const current=new URL(currentUrl),host=current.hostname.toLowerCase();
-    if(current.protocol!=="https:"||current.username||current.password||(current.port&&current.port!=="443"))return json({ok:false,error:"provider_download_redirect_url_not_allowed"},403);
-    if(!allowedHosts.includes(host)){
-     if(provider==="rubika")await env.UPDATES.put("provider-host-pending:rubika:"+host,JSON.stringify({provider,host,seen_at:new Date().toISOString(),redirect_from:new URL(downloadUrl).hostname}),{expirationTtl:2592000});
-     return json({ok:false,error:"provider_download_host_not_allowed",host},403);
-    }
-    file=await fetch(currentUrl,{redirect:"manual"});
-    if(![301,302,303,307,308].includes(file.status))break;
-    const location=file.headers.get("location");
-    if(!location)return json({ok:false,error:"provider_download_redirect_location_missing"},502);
-    if(hop===5)return json({ok:false,error:"provider_download_redirect_limit_exceeded"},502);
-    currentUrl=new URL(location,currentUrl).toString();
-   }
-   if(!file?.ok)return json({ok:false,error:"provider_download_http_"+file?.status},502);
-   const declared=Number(file.headers.get("content-length"));
-   if(Number.isFinite(declared)&&declared>20*1024*1024)return json({ok:false,error:"provider_download_size_invalid",byte_length:declared},413);
-   const reader=file.body?.getReader();let chunks=[],size=0;
-   if(reader){
-    while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>20*1024*1024){await reader.cancel();return json({ok:false,error:"provider_download_size_invalid",byte_length:size},413)}chunks.push(value)}
-   }else{const b=new Uint8Array(await file.arrayBuffer());size=b.byteLength;chunks=[b];}
-   if(!size||size>20*1024*1024)return json({ok:false,error:"provider_download_size_invalid",byte_length:size},413);
-   const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
-   return new Response(bytes,{headers:{"content-type":p.file.mime||file.headers.get("content-type")||"application/octet-stream","content-disposition":"attachment; filename*=UTF-8''"+encodeURIComponent(p.file.name||provider+"-"+mid+".bin"),"cache-control":"no-store","x-content-type-options":"nosniff"}});
+    const eventKey="provider-event:"+provider+":"+encodeURIComponent(chatId)+":"+encodeURIComponent(mid)+":"+encodeURIComponent(fileId);
+    const raw=await env.UPDATES.get(eventKey);if(!raw)return json({ok:false,error:"provider_event_not_found"},404);
+    let record;try{record=JSON.parse(raw)}catch{return json({ok:false,error:"provider_event_corrupt"},500)}
+    const file=record.file;if(!file?.id||String(file.id)!==fileId)return json({ok:false,error:"provider_file_mismatch"},403);
+    if(Number(file.size||0)>20*1024*1024)return json({ok:false,error:"provider_file_exceeds_20_mib",max_bytes:20*1024*1024},413);
+    const ingress=provider==="bale"?env.BALE_INGRESS:env.RUBIKA_INGRESS;
+    if(!ingress||typeof ingress.fetch!=="function")return json({ok:false,error:"provider_ingress_service_binding_missing"},503);
+    if(!env.ADMIN_SECRET)return json({ok:false,error:"bridge_admin_secret_missing"},503);
+    const target=new URL("https://provider-ingress.internal/archive-file");
+    target.searchParams.set("file_id",fileId);
+    target.searchParams.set("file_name",file.name||provider+"-"+mid+".bin");
+    target.searchParams.set("mime_type",file.mime||"application/octet-stream");
+    target.searchParams.set("byte_size",String(file.size||0));
+    const response=await ingress.fetch(new Request(target,{method:"GET",headers:{authorization:"Bearer "+env.ADMIN_SECRET}}));
+    if(!response.ok){const detail=(await response.text()).slice(0,500);return json({ok:false,error:"provider_ingress_download_failed",detail},response.status===401||response.status===403?response.status:502)}
+    const bytes=await response.arrayBuffer();
+    if(!bytes.byteLength||bytes.byteLength>20*1024*1024)return json({ok:false,error:"provider_download_size_invalid",byte_length:bytes.byteLength},413);
+    return new Response(bytes,{headers:{"content-type":file.mime||"application/octet-stream","content-disposition":"attachment; filename*=UTF-8''"+encodeURIComponent(file.name||provider+"-"+mid+".bin"),"cache-control":"no-store","x-content-type-options":"nosniff"}});
    }catch(error){const detail=String(error?.message||error).slice(0,400);console.error("archive_provider_file_failed",provider,mid,detail);return json({ok:false,error:"provider_archive_download_failed",detail},502)}
   }
   if(url.pathname==="/archive-provider-ack"&&request.method==="POST"){
