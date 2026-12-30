@@ -39,16 +39,18 @@ function providerParts(provider,raw){
  if(provider==="bale"){
   const m=u?.channel_post||u?.message;
   if(!m?.chat||m.message_id==null)return null;
-  const doc=m.document||null;
-  return {update:u,message:m,chatId:String(m.chat.id),title:m.chat.title||null,username:m.chat.username||null,messageId:String(m.message_id),file:doc?{id:doc.file_id,name:doc.file_name||null,mime:doc.mime_type||null,size:doc.file_size||null}:null};
+  const rawFile=m.document||m.video||m.audio||m.voice||m.animation||(Array.isArray(m.photo)?m.photo.at(-1):m.photo)||null;
+  const doc=rawFile;
+  return {update:u,message:m,chatId:String(m.chat.id),title:m.chat.title||null,username:m.chat.username||null,messageId:String(m.message_id),file:doc?{id:doc.file_id||doc.fileId||null,name:doc.file_name||doc.name||(m.photo?"photo-"+m.message_id+".jpg":null),mime:doc.mime_type||doc.mimeType||(m.photo?"image/jpeg":null),size:doc.file_size||doc.size||null}:null};
  }
  const legacyMessage=raw?.inline_message||u?.inline_message||null;
  const m=legacyMessage||u?.new_message;
  const chatId=u?.chat_id??m?.chat_id;
  const isLegacy=!!legacyMessage;
  if(!m||!chatId||(!isLegacy&&u?.type!=="NewMessage"))return null;
- const file=m.file||m.document||null;
- return {update:u,message:m,chatId:String(chatId),title:null,username:null,messageId:String(m.message_id||""),file:file?{id:file.file_id,name:file.file_name||file.name||null,mime:file.mime_type||null,size:file.size||file.file_size||null}:null};
+ const rawFile=m.file||m.document||m.video||m.audio||m.photo||null;
+ const file=Array.isArray(rawFile)?rawFile.at(-1):rawFile;
+ return {update:u,message:m,chatId:String(chatId),title:null,username:null,messageId:String(m.message_id||""),file:file?{id:file.file_id||file.fileId||null,name:file.file_name||file.name||(m.photo?"photo-"+(m.message_id||"file")+".jpg":null),mime:file.mime_type||file.mimeType||(m.photo?"image/jpeg":null),size:file.size||file.file_size||file.file_size_bytes||null}:null};
 }
 async function providerGetChatTitle(provider,token,chatId){
  if(provider==="bale")return null;
