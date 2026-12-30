@@ -427,7 +427,9 @@ export default {
   }
   if(url.pathname==="/archive-updates"&&request.method==="GET"){
    if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
-   try{await ensureTelegramWebhook(env);}catch(error){return json({ok:false,error:"telegram_webhook_reconcile_failed",detail:String(error&&error.message||error).slice(0,240)},502);}
+   // Archive reads must not depend on Telegram control-plane availability. The scheduled handler reconciles the webhook separately.
+   let webhookReconcile={ok:true,mode:"scheduled_reconciliation"};
+   try{await ensureTelegramWebhook(env);}catch(error){webhookReconcile={ok:false,error:String(error&&error.message||error).slice(0,240)};console.error("archive_updates_webhook_reconcile_failed",webhookReconcile.error);}
    const list=await env.UPDATES.list({prefix:"update:",limit:1000});
    const items=await Promise.all(list.keys.slice().reverse().map(async k=>JSON.parse(await env.UPDATES.get(k.name))));
    const pending=[];
@@ -438,7 +440,7 @@ export default {
     pending.push(item);
    }
    const limit=Math.min(1000,Math.max(1,Number(url.searchParams.get("limit")||100)));
-   return json({ok:true,count:Math.min(pending.length,limit),updates:pending.slice(0,limit)});
+   return json({ok:true,count:Math.min(pending.length,limit),updates:pending.slice(0,limit),webhook_reconcile:webhookReconcile});
   }
   if(url.pathname==="/archive-ack"&&request.method==="POST"){
    if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
