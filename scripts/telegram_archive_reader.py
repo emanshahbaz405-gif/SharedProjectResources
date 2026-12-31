@@ -284,7 +284,7 @@ def _tesseract_image_candidate(image_path: Path, psm: int):
     )
     if result.returncode != 0:
         raise ValueError("image OCR failed:" + result.stderr[-180:])
-    rows = csv.DictReader(io.StringIO(result.stdout), delimiter="\\t")
+    rows = csv.DictReader(io.StringIO(result.stdout), delimiter="\t")
     words, confidences = [], []
     for row in rows:
         word = (row.get("text") or "").strip()
@@ -606,7 +606,15 @@ def main():
                     with destination.open("rb") as source: header = source.read(64)
                 manifest["downloads"].append({"message_id": message_id, "media_index": media_index, "media_type": media_type, "status": "downloaded_but_unpacked_failed", "error": str(exc)[:240], "preserved_original": str(destination.relative_to(ROOT)) if destination.exists() else None, "bytes": destination.stat().st_size if destination.exists() else 0, "header_hex": header.hex(), "header_ascii": "".join(chr(b) if 32 <= b < 127 else "." for b in header)})
 
+    retry_only = os.environ.get("RETRY_FAILED_ONLY", "").lower() in {"1", "true", "yes"}
+    retry_hashes = {value.strip().lower() for value in os.environ.get("RETRY_FAILED_SHA256", "").split(",") if value.strip()}
+    if retry_only and not retry_hashes:
+        raise SystemExit("retry_failed_only_requires_sha256_allowlist")
+
     for item in manifest["files"]:
+        if retry_only and str(item.get("sha256", "")).lower() not in retry_hashes:
+            item["index_status"] = "skipped_not_in_retry_allowlist"
+            continue
         try:
             index_file(item, oidc_token, channel)
         except Exception as exc:
