@@ -70,25 +70,27 @@ async function providerProcessEvent(provider,parts,env){
 async function providerCapture(provider,raw,env){
  const p=providerParts(provider,raw);
  if(!p||!p.chatId||!p.messageId)return {status:"ignored_invalid_update"};
- const key="provider-event:"+provider+":"+encodeURIComponent(p.chatId)+":"+encodeURIComponent(p.messageId)+":"+encodeURIComponent(p.file?.id||"none");
- const record={provider,received_at:new Date().toISOString(),chat_id:p.chatId,title:p.title,username:p.username,message_id:p.messageId,file:p.file,raw};
- await env.UPDATES.put(key,JSON.stringify(record),{expirationTtl:2592000});
+ if(!env.ARCHIVE_DB)throw new Error("archive_database_binding_missing");
+ const fileId=String(p.file?.id||"no-file"),receivedAt=new Date().toISOString();
+ const record={provider,received_at:receivedAt,chat_id:p.chatId,title:p.title,username:p.username,message_id:p.messageId,file:p.file,raw};
+ let allowed=!!(await env.ARCHIVE_DB.prepare("SELECT chat_id FROM provider_archive_allowed_chats WHERE provider=? AND chat_id=?").bind(provider,p.chatId).first());
  let titleInfo=null;
- const token=provider==="bale"?env.BALE_BOT_TOKEN:env.RUBIKA_BOT_TOKEN;
- if(!p.title&&!p.username)titleInfo=await providerGetChatTitle(provider,token,p.chatId);
+ if(!allowed&&!p.title&&!p.username){
+  const token=provider==="bale"?env.BALE_BOT_TOKEN:env.RUBIKA_BOT_TOKEN;
+  titleInfo=await providerGetChatTitle(provider,token,p.chatId);
+ }
  const title=p.title||titleInfo?.title,username=p.username||titleInfo?.username;
  const expected=providerCanonical("Site Resources IlianaLift.ir");
  const matches=[title,username].some(v=>providerCanonical(v)===expected);
- const allowKey="provider-allowed-chat:"+provider+":"+p.chatId;
- if(matches)await env.UPDATES.put(allowKey,JSON.stringify({provider,chat_id:p.chatId,approved_by:"verified_channel_identity",approved_at:new Date().toISOString(),title,username}),{expirationTtl:31536000});
- const allowed=!!(await env.UPDATES.get(allowKey));
- if(!allowed){
-  await env.UPDATES.put("provider-pending-chat:"+provider+":"+p.chatId,JSON.stringify({provider,chat_id:p.chatId,title,username,last_message_id:p.messageId,seen_at:new Date().toISOString()}),{expirationTtl:2592000});
-  return {status:"chat_approval_required",chat_id:p.chatId,title,username};
+ if(!allowed&&matches){
+  await env.ARCHIVE_DB.prepare("INSERT OR IGNORE INTO provider_archive_allowed_chats(provider,chat_id,approved_at) VALUES (?,?,?)").bind(provider,p.chatId,receivedAt).run();
+  allowed=true;
  }
- const result=await providerProcessEvent(provider,p,env);
- await env.UPDATES.put(key,JSON.stringify({...record,status:result.status,result,processed_at:new Date().toISOString()}),{expirationTtl:2592000});
- return result;
+ const size=Number(p.file?.size||0);
+ const status=!p.file?.id?"no_file":size>20*1024*1024?"blocked_oversize":allowed?"archive_pending":"chat_approval_required";
+ await env.ARCHIVE_DB.prepare("INSERT OR IGNORE INTO provider_archive_events(provider,chat_id,message_id,file_id,received_at,file_name,mime_type,byte_size,record_json,status) VALUES (?,?,?,?,?,?,?,?,?,?)")
+  .bind(provider,p.chatId,p.messageId,fileId,receivedAt,p.file?.name||null,p.file?.mime||null,size||null,JSON.stringify(record),status).run();
+ return {status,provider,chat_id:p.chatId,message_id:p.messageId,file_name:p.file?.name||null};
 }
 async function providerReprocess(provider,env,chatId=null){
  const prefix="provider-event:"+provider+":";
@@ -278,12 +280,12 @@ export default {
    const expected=provider==="bale"?env.BALE_WEBHOOK_SECRET:env.RUBIKA_WEBHOOK_SECRET;
    const supplied=decodeURIComponent(url.pathname.slice(("/"+provider+"/webhook/").length));
    const authOk=!!(expected&&expected.length>=32&&supplied.length>=32&&providerSafeEqual(supplied,expected));
-   await env.UPDATES.put("provider-webhook-attempt:"+provider,JSON.stringify({
+   try{await env.UPDATES.put("provider-webhook-attempt:"+provider,JSON.stringify({
     provider,received_at:new Date().toISOString(),method:request.method,
     path_segment_present:supplied.length>0,auth_ok:authOk,
     secret_configured:!!expected,content_type:request.headers.get("content-type"),
     content_length:request.headers.get("content-length")
-   }),{expirationTtl:2592000});
+   }),{expirationTtl:2592000});}catch(error){console.error("provider_diag_kv_unavailable",String(error?.message||error).slice(0,160));}
    if(request.method==="HEAD")return new Response(null,{status:200,headers:{"cache-control":"no-store"}});
    if(request.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);
    console.log("provider_webhook_request",provider,request.method);
@@ -292,7 +294,7 @@ export default {
    const diag={provider,received_at:new Date().toISOString(),content_type:request.headers.get("content-type"),content_length:request.headers.get("content-length")};
    let body;try{body=await request.json()}catch(e){
     diag.processing_status="invalid_json";diag.error=String(e?.message||e).slice(0,160);
-    await env.UPDATES.put(diagKey,JSON.stringify(diag),{expirationTtl:2592000});
+    try{await env.UPDATES.put(diagKey,JSON.stringify(diag),{expirationTtl:2592000});}catch{}
     return json({ok:false,error:"invalid_json"},400);
    }
    const inner=provider==="rubika"?(body?.update||body):body;
@@ -309,16 +311,16 @@ export default {
    diag.file_name=file?.file_name||null;
    diag.file_mime_type=file?.mime_type||null;
    diag.file_size=file?.file_size??file?.size??null;
-   await env.UPDATES.put(diagKey,JSON.stringify(diag),{expirationTtl:2592000});
+   try{await env.UPDATES.put(diagKey,JSON.stringify(diag),{expirationTtl:2592000});}catch(error){console.error("provider_diag_kv_unavailable",String(error?.message||error).slice(0,160));}
    try{
     const result=await providerCapture(provider,body,env);
     diag.processing_status=result.status||"unknown";diag.processing_result=result;
-    await env.UPDATES.put(diagKey,JSON.stringify(diag),{expirationTtl:2592000});
+    try{await env.UPDATES.put(diagKey,JSON.stringify(diag),{expirationTtl:2592000});}catch{}
     console.log("provider_webhook_processed",provider,diag.processing_status);
     return json({ok:true,provider,result});
    }catch(e){
     diag.processing_status="failed";diag.error=String(e?.message||e).slice(0,240);
-    await env.UPDATES.put(diagKey,JSON.stringify(diag),{expirationTtl:2592000});
+    try{await env.UPDATES.put(diagKey,JSON.stringify(diag),{expirationTtl:2592000});}catch{}
     console.error("provider_webhook_failed",provider,diag.error);
     return json({ok:false,error:diag.error},200);
    }
@@ -336,9 +338,11 @@ export default {
    let body;try{body=await request.json()}catch{return json({ok:false,error:"invalid_json"},400)}
    const provider=String(body.provider||""),chatId=String(body.chat_id||"");
    if(!["bale","rubika"].includes(provider)||!chatId)return json({ok:false,error:"invalid_provider_or_chat_id"},400);
-   await env.UPDATES.put("provider-allowed-chat:"+provider+":"+chatId,JSON.stringify({provider,chat_id:chatId,approved_by:"admin",approved_at:new Date().toISOString()}),{expirationTtl:31536000});
-   const replay=await providerReprocess(provider,env,chatId);
-   return json({ok:true,provider,chat_id:chatId,approved:true,replay});
+   const approvedAt=new Date().toISOString();
+   await env.ARCHIVE_DB.prepare("INSERT OR IGNORE INTO provider_archive_allowed_chats(provider,chat_id,approved_at) VALUES (?,?,?)").bind(provider,chatId,approvedAt).run();
+   await env.ARCHIVE_DB.prepare("UPDATE provider_archive_events SET status='archive_pending' WHERE provider=? AND chat_id=? AND status='chat_approval_required' AND file_id<>'no-file' AND COALESCE(byte_size,0)<=20971520").bind(provider,chatId).run();
+   const pending=await env.ARCHIVE_DB.prepare("SELECT COUNT(*) AS count FROM provider_archive_events WHERE provider=? AND chat_id=? AND status='archive_pending'").bind(provider,chatId).first();
+   return json({ok:true,provider,chat_id:chatId,approved:true,replay:{pending:Number(pending?.count||0)}});
   }
   if(url.pathname==="/providers/allow-download-host"&&request.method==="POST"){
    if(!authorized)return json({ok:false,error:"unauthorized"},401);
@@ -494,58 +498,44 @@ export default {
    if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
    const provider=url.searchParams.get("provider")||"";
    if(!["bale","rubika"].includes(provider))return json({ok:false,error:"invalid_provider"},400);
-   const cursor=url.searchParams.get("cursor")||undefined;
-   const list=await env.UPDATES.list({prefix:"provider-event:"+provider+":",limit:1000,cursor}),updates=[];
-   for(const key of list.keys){
-    const raw=await env.UPDATES.get(key.name);if(!raw)continue;
-    let record;try{record=JSON.parse(raw)}catch{continue}
-    const chat=String(record.chat_id||"");
-    if(!await env.UPDATES.get("provider-allowed-chat:"+provider+":"+chat))continue;
-    const doneKey=["provider-done",provider,chat,String(record.message_id),String(record.file?.id||"no-file")].join(":");
-    if(await env.UPDATES.get(doneKey))continue;
-    if(!record.file?.id)continue;
-    if(Number(record.file.size||0)>20*1024*1024)continue;
-    updates.push({provider,chat_id:chat,message_id:String(record.message_id),file_id:String(record.file.id),file_name:record.file.name||null,mime_type:record.file.mime||null,byte_size:Number(record.file.size||0),received_at:record.received_at||null});
-   }
-   return json({ok:true,provider,updates,next_cursor:list.list_complete?null:(list.cursor||null)});
+   const result=await env.ARCHIVE_DB.prepare("SELECT e.provider,e.chat_id,e.message_id,e.file_id,e.file_name,e.mime_type,e.byte_size,e.received_at FROM provider_archive_events e INNER JOIN provider_archive_allowed_chats a ON a.provider=e.provider AND a.chat_id=e.chat_id WHERE e.provider=? AND e.status='archive_pending' AND e.file_id<>'no-file' AND COALESCE(e.byte_size,0)<=20971520 ORDER BY e.received_at DESC LIMIT 1000").bind(provider).all();
+   const updates=(result.results||[]).map(x=>({provider:x.provider,chat_id:x.chat_id,message_id:x.message_id,file_id:x.file_id,file_name:x.file_name,mime_type:x.mime_type,byte_size:Number(x.byte_size||0),received_at:x.received_at}));
+   return json({ok:true,provider,updates,next_cursor:null,queue:"d1"});
   }
   if(url.pathname==="/archive-provider-file"&&request.method==="GET"){
    if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
    const provider=url.searchParams.get("provider")||"",chatId=url.searchParams.get("chat_id")||"",mid=url.searchParams.get("message_id")||"",fileId=url.searchParams.get("file_id")||"";
    if(!["bale","rubika"].includes(provider)||!chatId||!mid||!fileId)return json({ok:false,error:"provider_file_parameters_required"},400);
-   if(!await env.UPDATES.get("provider-allowed-chat:"+provider+":"+chatId))return json({ok:false,error:"provider_chat_not_approved"},403);
-   try{
-    const eventKey="provider-event:"+provider+":"+encodeURIComponent(chatId)+":"+encodeURIComponent(mid)+":"+encodeURIComponent(fileId);
-    const raw=await env.UPDATES.get(eventKey);if(!raw)return json({ok:false,error:"provider_event_not_found"},404);
-    let record;try{record=JSON.parse(raw)}catch{return json({ok:false,error:"provider_event_corrupt"},500)}
-    const file=record.file;if(!file?.id||String(file.id)!==fileId)return json({ok:false,error:"provider_file_mismatch"},403);
-    if(Number(file.size||0)>20*1024*1024)return json({ok:false,error:"provider_file_exceeds_20_mib",max_bytes:20*1024*1024},413);
-    const ingress=provider==="bale"?env.BALE_INGRESS:env.RUBIKA_INGRESS;
-    if(!ingress||typeof ingress.fetch!=="function")return json({ok:false,error:"provider_ingress_service_binding_missing"},503);
-    if(!env.DOCUMENT_API_SECRET)return json({ok:false,error:"bridge_document_api_secret_missing"},503);
-    const target=new URL("https://provider-ingress.internal/archive-file");
-    target.searchParams.set("file_id",fileId);
-    target.searchParams.set("file_name",file.name||provider+"-"+mid+".bin");
-    target.searchParams.set("mime_type",file.mime||"application/octet-stream");
-    target.searchParams.set("byte_size",String(file.size||0));
-    const response=await ingress.fetch(new Request(target,{method:"GET",headers:{authorization:"Bearer "+env.DOCUMENT_API_SECRET}}));
-    if(!response.ok){const detail=(await response.text()).slice(0,500);return json({ok:false,error:"provider_ingress_download_failed",detail},response.status===401||response.status===403?response.status:502)}
-    const bytes=await response.arrayBuffer();
-    if(!bytes.byteLength||bytes.byteLength>20*1024*1024)return json({ok:false,error:"provider_download_size_invalid",byte_length:bytes.byteLength},413);
-    return new Response(bytes,{headers:{"content-type":file.mime||"application/octet-stream","content-disposition":"attachment; filename*=UTF-8''"+encodeURIComponent(file.name||provider+"-"+mid+".bin"),"cache-control":"no-store","x-content-type-options":"nosniff"}});
-   }catch(error){const detail=String(error?.message||error).slice(0,400);console.error("archive_provider_file_failed",provider,mid,detail);return json({ok:false,error:"provider_archive_download_failed",detail},502)}
+   const allowed=await env.ARCHIVE_DB.prepare("SELECT chat_id FROM provider_archive_allowed_chats WHERE provider=? AND chat_id=?").bind(provider,chatId).first();
+   if(!allowed)return json({ok:false,error:"provider_chat_not_approved"},403);
+   const saved=await env.ARCHIVE_DB.prepare("SELECT record_json FROM provider_archive_events WHERE provider=? AND chat_id=? AND message_id=? AND file_id=?").bind(provider,chatId,mid,fileId).first();
+   if(!saved)return json({ok:false,error:"provider_event_not_found"},404);
+   let record;try{record=JSON.parse(saved.record_json)}catch{return json({ok:false,error:"provider_event_corrupt"},500)}
+   const file=record.file;if(!file?.id||String(file.id)!==fileId)return json({ok:false,error:"provider_file_mismatch"},403);
+   if(Number(file.size||0)>20*1024*1024)return json({ok:false,error:"provider_file_exceeds_20_mib",max_bytes:20*1024*1024},413);
+   const ingress=provider==="bale"?env.BALE_INGRESS:env.RUBIKA_INGRESS;
+   if(!ingress||typeof ingress.fetch!=="function")return json({ok:false,error:"provider_ingress_service_binding_missing"},503);
+   if(!env.DOCUMENT_API_SECRET)return json({ok:false,error:"bridge_document_api_secret_missing"},503);
+   const target=new URL("https://provider-ingress.internal/archive-file");
+   target.searchParams.set("file_id",fileId);target.searchParams.set("file_name",file.name||provider+"-"+mid+".bin");
+   target.searchParams.set("mime_type",file.mime||"application/octet-stream");target.searchParams.set("byte_size",String(file.size||0));
+   const response=await ingress.fetch(new Request(target,{method:"GET",headers:{authorization:"Bearer "+env.DOCUMENT_API_SECRET}}));
+   if(!response.ok){const detail=(await response.text()).slice(0,500);return json({ok:false,error:"provider_ingress_download_failed",detail},response.status===401||response.status===403?response.status:502)}
+   const bytes=await response.arrayBuffer();
+   if(!bytes.byteLength||bytes.byteLength>20*1024*1024)return json({ok:false,error:"provider_download_size_invalid",byte_length:bytes.byteLength},413);
+   return new Response(bytes,{headers:{"content-type":file.mime||"application/octet-stream","content-disposition":"attachment; filename*=UTF-8''"+encodeURIComponent(file.name||provider+"-"+mid+".bin"),"cache-control":"no-store","x-content-type-options":"nosniff"}});
   }
   if(url.pathname==="/archive-provider-ack"&&request.method==="POST"){
    if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
    let body;try{body=await request.json()}catch{return json({ok:false,error:"invalid_json"},400)}
    const provider=String(body.provider||""),chatId=String(body.chat_id||""),mid=String(body.message_id||""),fileId=String(body.file_id||"");
    if(!["bale","rubika"].includes(provider)||!chatId||!mid||!fileId)return json({ok:false,error:"provider_ack_parameters_required"},400);
-   if(!await env.UPDATES.get("provider-allowed-chat:"+provider+":"+chatId))return json({ok:false,error:"provider_chat_not_approved"},403);
-   const eventKey="provider-event:"+provider+":"+encodeURIComponent(chatId)+":"+encodeURIComponent(mid)+":"+encodeURIComponent(fileId);
-   const raw=await env.UPDATES.get(eventKey);if(!raw)return json({ok:false,error:"provider_event_not_found"},404);
-   await env.UPDATES.put(["provider-done",provider,chatId,mid,fileId].join(":"),JSON.stringify({status:"success",provider,chat_id:chatId,message_id:mid,file_id:fileId,acknowledged_at:new Date().toISOString(),archive_reader:true}),{expirationTtl:7776000});
-   let record={};try{record=JSON.parse(raw)}catch{}
-   await env.UPDATES.put(eventKey,JSON.stringify({...record,status:"indexed",processed_at:new Date().toISOString()}),{expirationTtl:2592000});
+   const allowed=await env.ARCHIVE_DB.prepare("SELECT chat_id FROM provider_archive_allowed_chats WHERE provider=? AND chat_id=?").bind(provider,chatId).first();
+   if(!allowed)return json({ok:false,error:"provider_chat_not_approved"},403);
+   const saved=await env.ARCHIVE_DB.prepare("SELECT record_json FROM provider_archive_events WHERE provider=? AND chat_id=? AND message_id=? AND file_id=?").bind(provider,chatId,mid,fileId).first();
+   if(!saved)return json({ok:false,error:"provider_event_not_found"},404);
+   const acknowledgedAt=new Date().toISOString();
+   await env.ARCHIVE_DB.prepare("UPDATE provider_archive_events SET status='indexed',acknowledged_at=? WHERE provider=? AND chat_id=? AND message_id=? AND file_id=?").bind(acknowledgedAt,provider,chatId,mid,fileId).run();
    return json({ok:true,acknowledged:true,provider,message_id:mid,file_id:fileId});
   }
   if(url.pathname==="/archive-file"&&request.method==="GET"){
@@ -580,10 +570,9 @@ export default {
     trusted=!!saved;
     if(channel!=="SiteResourcesilianalif")trusted=false;
    }else if(["bale","rubika"].includes(provider)){
-    trusted=!!(await env.UPDATES.get("provider-allowed-chat:"+provider+":"+channel));
-    const fileId=String(body.source_file_unique_id||"").replace(/^archive:/,"").split(":")[0];
-    const events=await env.UPDATES.list({prefix:"provider-event:"+provider+":"+encodeURIComponent(channel)+":"+encodeURIComponent(mid)+":",limit:100});
-    if(!events.keys.length)trusted=false;
+    const allowed=await env.ARCHIVE_DB.prepare("SELECT chat_id FROM provider_archive_allowed_chats WHERE provider=? AND chat_id=?").bind(provider,channel).first();
+    const event=await env.ARCHIVE_DB.prepare("SELECT file_id FROM provider_archive_events WHERE provider=? AND chat_id=? AND message_id=? LIMIT 1").bind(provider,channel,mid).first();
+    trusted=!!allowed&&!!event;
    }
    if(!trusted)return json({ok:false,error:"source_message_not_in_allowed_channel"},403);
    const response=await env.DOCUMENT_API.fetch(new Request("https://document-api.internal/internal/telegram/archive-index",{method:"POST",headers:{"authorization":"Bearer "+env.DOCUMENT_API_SECRET,"content-type":"application/json"},body:JSON.stringify(body)}));
