@@ -23,6 +23,11 @@ on:
         description: "Telegram channel username"
         required: true
         default: "SiteResourcesilianalif"
+      retry_failed_only:
+        description: "Retry only the known failed archive entries from the last run"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -76,7 +81,10 @@ jobs:
         env:
           BRIDGE_URL: "https://tesltec-telegram-bridge.ilia-ghasemipor.workers.dev"
           TELEGRAM_CHANNEL: ${{ inputs.channel || 'SiteResourcesilianalif' }}
-          MESSAGE_IDS: ${{ inputs.message_ids || 'pending' }}
+          RETRY_FAILED_ONLY: ${{ (github.event_name == 'workflow_dispatch' && inputs.retry_failed_only) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[retry-failed-only]')) }}
+          RETRY_FAILED_SHA256: "c6b3b7071889d7d9c83a07cbe41e2954a55e440395bb4302b94a79019c597cc1,a390a67fddbe9a163f8831e981fc5182902ef8bbf0be2e0ca8d0b7af74eda494,3b2130027f9e6e4ea9d609b554998992795a7801f8c414d4336a12a44e215313,b618269a4d8608ba580365cb0ea68e98dd15ff873959edd2e4632498913ec5be"
+          RETRY_PROVIDER_MESSAGES: "bale:17,bale:18,bale:45,rubika:2026103240258444779,rubika:2026513451072444779"
+          MESSAGE_IDS: ${{ ((github.event_name == 'workflow_dispatch' && inputs.retry_failed_only) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[retry-failed-only]'))) && '117,121' || (inputs.message_ids || 'pending') }}
         run: python scripts/telegram_archive_reader.py
 
       - name: Process Bale and Rubika channel attachments
