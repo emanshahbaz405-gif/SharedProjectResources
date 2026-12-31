@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,6 +13,20 @@ class PersianImageOCRQualityTests(unittest.TestCase):
         path = Path(root) / "sample.png"
         Image.new("RGB", (320, 180), "white").save(path)
         return path
+
+    def test_tesseract_tsv_uses_single_tab_delimiter(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            image = self.make_image(tmp)
+            tsv = (
+                "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
+                "5\t1\t1\t1\t1\t1\t0\t0\t20\t10\t91.5\tElevator\n"
+            )
+            result = SimpleNamespace(returncode=0, stdout=tsv, stderr="")
+            with patch.object(reader.subprocess, "run", return_value=result):
+                text, confidence, count = reader._tesseract_image_candidate(image, 6)
+        self.assertEqual(text, "Elevator")
+        self.assertEqual(confidence, 91.5)
+        self.assertEqual(count, 1)
 
     def test_selects_best_candidate_and_marks_good_text_pass(self):
         with tempfile.TemporaryDirectory() as tmp:
