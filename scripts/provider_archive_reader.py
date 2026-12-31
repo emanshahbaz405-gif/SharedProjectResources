@@ -92,8 +92,16 @@ def main():
             cursor = page.get("next_cursor")
             if not cursor:
                 break
+        retry_only = os.environ.get("RETRY_FAILED_ONLY", "").lower() in {"1", "true", "yes"}
+        retry_hashes = {value.strip().lower() for value in os.environ.get("RETRY_FAILED_SHA256", "").split(",") if value.strip()}
+        retry_messages = {value.strip() for value in os.environ.get("RETRY_PROVIDER_MESSAGES", "").split(",") if value.strip()}
+        if retry_only:
+            if not retry_hashes or not retry_messages:
+                raise RuntimeError("retry_failed_only_requires_hashes_and_provider_message_ids")
+            updates = [item for item in updates if f'{provider}:{item.get("message_id")}' in retry_messages]
         stats = {"pending": len(updates), "downloaded": 0, "indexed": 0, "failed": 0, "acknowledged": 0}
         for item in updates:
+            item_failed = False
             identity = f'{provider}-{item["message_id"]}-{item["file_id"]}'
             safe_name = Path(item.get("file_name") or "").name
             if not safe_name or safe_name in {".", ".."}:
@@ -137,6 +145,10 @@ def main():
                 manifest["downloads"].append({**entry, "status": "downloaded"})
                 all_files = extracted
                 for file_item in all_files:
+                    if retry_only and str(file_item.get("sha256", "")).lower() not in retry_hashes:
+                        file_item["index_status"] = "skipped_not_in_retry_allowlist"
+                        manifest["files"].append(file_item)
+                        continue
                     try:
                         archive.index_file(file_item, None, str(item["chat_id"]), provider=provider)
                         stats["indexed"] += 1
@@ -144,10 +156,11 @@ def main():
                     except Exception as exc:
                         failures += 1
                         stats["failed"] += 1
+                        item_failed = True
                         file_item["index_status"] = "failed"
                         file_item["index_error"] = str(exc)[:240]
                         manifest["files"].append(file_item)
-                if stats["failed"] == 0 or all(x.get("index_status") in {"indexed", "already_indexed"} for x in all_files):
+                if not item_failed:
                     api("POST", "/archive-provider-ack", payload={
                         "provider": provider, "chat_id": str(item["chat_id"]),
                         "message_id": str(item["message_id"]), "file_id": str(item["file_id"]),
