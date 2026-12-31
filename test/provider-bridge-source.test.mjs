@@ -22,7 +22,8 @@ test("provider bridge worker parses and exposes both provider webhook routes", a
   assert.match(source, /request\.method==="HEAD"\)return new Response\(null,\{status:200/);
   assert.match(source, /raw\?\.inline_message\|\|u\?\.inline_message/);
   assert.match(source, /inner\?\.new_message\|\|body\?\.inline_message/);
-  assert.match(source, /provider-allowed-chat:/);
+  assert.match(source, /provider_archive_allowed_chats/);
+  assert.match(source, /provider_archive_events/);
   assert.match(source, /providerReprocess/);
   assert.match(source, /ensureProviderWebhooks/);
   assert.match(source, /telegram_webhook_reconcile_failed/);
