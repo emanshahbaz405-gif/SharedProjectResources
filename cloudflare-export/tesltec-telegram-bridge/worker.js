@@ -143,7 +143,12 @@ async function ensureTelegramWebhook(env){
  }
  if(info.url!==webhookUrl||requiredUpdates.some(x=>!(info.allowed_updates||[]).includes(x)))throw new Error("telegram_webhook_verification_failed");
  const status={ok:true,checked_at:new Date().toISOString(),webhook_url:webhookUrl,registered_or_verified:true,pending_update_count:info.pending_update_count||0,last_error_date:info.last_error_date||null,last_error_message:info.last_error_message||null};
- await env.UPDATES.put("system:webhook-health",JSON.stringify(status),{expirationTtl:2592000});
+ if(env.ARCHIVE_DB){
+  try{await env.ARCHIVE_DB.prepare("INSERT INTO telegram_webhook_health (singleton,status_json,checked_at) VALUES (1,?,?) ON CONFLICT(singleton) DO UPDATE SET status_json=excluded.status_json,checked_at=excluded.checked_at").bind(JSON.stringify(status),status.checked_at).run();}
+  catch(error){console.error("telegram_webhook_health_d1_failed",String(error?.message||error).slice(0,180));}
+ }
+ try{await env.UPDATES.put("system:webhook-health",JSON.stringify(status),{expirationTtl:2592000});}
+ catch(error){console.error("telegram_webhook_health_kv_mirror_failed",String(error?.message||error).slice(0,180));}
  return status;
 }
 
