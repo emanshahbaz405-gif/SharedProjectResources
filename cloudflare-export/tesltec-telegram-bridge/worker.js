@@ -442,6 +442,32 @@ export default {
   if(url.pathname==="/archive-updates"&&request.method==="GET"){
    if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
    if(!env.ARCHIVE_DB)return json({ok:false,error:"archive_database_binding_missing"},503);
+   const migration=await env.ARCHIVE_DB.prepare("SELECT completed_at FROM telegram_archive_migration_state WHERE singleton=1").first();
+   if(!migration){
+    try{
+     let cursor=undefined,scanned=0,imported=0;
+     do{
+      const page=await env.UPDATES.list({prefix:"update:",limit:1000,cursor});
+      for(const key of page.keys){
+       const raw=await env.UPDATES.get(key.name);if(!raw)continue;
+       let item;try{item=JSON.parse(raw)}catch{continue}
+       const mid=String(item.message?.message_id||"");
+       if(!mid||item.message?.chat?.username!=="SiteResourcesilianalif")continue;
+       if(await env.UPDATES.get("archive-done:"+mid))continue;
+       const updateId=String(item.update_id??key.name);
+       await env.ARCHIVE_DB.prepare("INSERT OR IGNORE INTO telegram_archive_updates (update_id,message_id,chat_username,received_at,record_json) VALUES (?,?,?,?,?)")
+        .bind(updateId,mid,"SiteResourcesilianalif",item.received_at||new Date().toISOString(),raw).run();
+       imported++;
+      }
+      scanned+=page.keys.length;
+      cursor=page.list_complete?undefined:page.cursor;
+     }while(cursor);
+     const completedAt=new Date().toISOString();
+     await env.ARCHIVE_DB.prepare("INSERT INTO telegram_archive_migration_state (singleton,completed_at,scanned_count,imported_count) VALUES (1,?,?,?)")
+      .bind(completedAt,scanned,imported).run();
+     console.log("legacy_telegram_kv_migration_completed",scanned,imported);
+    }catch(error){console.error("legacy_telegram_kv_migration_deferred",String(error?.message||error).slice(0,240));}
+   }
    const limit=Math.min(1000,Math.max(1,Number(url.searchParams.get("limit")||100)));
    const result=await env.ARCHIVE_DB.prepare("SELECT record_json FROM telegram_archive_updates WHERE chat_username=? AND acknowledged_at IS NULL ORDER BY received_at DESC LIMIT ?").bind("SiteResourcesilianalif",limit).all();
    const updates=(result.results||[]).map(row=>JSON.parse(row.record_json));
