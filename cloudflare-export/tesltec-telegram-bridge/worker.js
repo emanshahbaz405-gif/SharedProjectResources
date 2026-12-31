@@ -237,7 +237,8 @@ export default {
   const authorized=request.headers.get("authorization")==="Bearer "+(env.ADMIN_SECRET||"")&&!!env.ADMIN_SECRET;
   const sign=async value=>{const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(env.ADMIN_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return [...new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(value)))].map(x=>x.toString(16).padStart(2,"0")).join("")};
   const pdfStatus=async(messageId,value)=>{
-   await env.UPDATES.put("pdf-ingest:"+String(messageId),JSON.stringify({...value,updated_at:new Date().toISOString()}),{expirationTtl:2592000});
+   try{await env.UPDATES.put("pdf-ingest:"+String(messageId),JSON.stringify({...value,updated_at:new Date().toISOString()}),{expirationTtl:2592000});return true;}
+   catch(error){console.error("pdf_status_kv_unavailable",String(error?.message||error).slice(0,180));return false;}
   };
   const forwardPdf=async (doc,msg)=>{
    if(!env.DOCUMENT_API_SECRET||!env.TELEGRAM_BOT_TOKEN)throw new Error("bridge_secret_missing");
@@ -398,7 +399,13 @@ export default {
    if(Array.isArray(msg?.photo)&&msg.photo.length)addMedia("photo",msg.photo[msg.photo.length-1],{mime_type:"image/jpeg",file_name:"telegram-photo.jpg"});
    for(const [type,key] of [["document","document"],["video","video"],["animation","animation"],["audio","audio"],["voice","voice"],["video_note","video_note"],["sticker","sticker"]])if(msg?.[key])addMedia(type,msg[key]);
    const record={update_id:update.update_id??null,received_at:new Date().toISOString(),kind:update.channel_post?"channel_post":update.edited_channel_post?"edited_channel_post":"other",message:msg?{message_id:msg.message_id??null,date:msg.date??null,chat:msg.chat?{id:msg.chat.id,title:msg.chat.title,username:msg.chat.username}:null,text:msg.text??null,caption:msg.caption??null,document:msg.document?{file_id:msg.document.file_id,file_unique_id:msg.document.file_unique_id,file_name:msg.document.file_name,mime_type:msg.document.mime_type,file_size:msg.document.file_size}:null,photos:Array.isArray(msg.photo)?msg.photo.map(p=>({file_id:p.file_id,file_unique_id:p.file_unique_id,file_size:p.file_size,width:p.width,height:p.height})):[],media}:null};
-   await env.UPDATES.put("update:"+String(update.update_id??Date.now()).padStart(16,"0"),JSON.stringify(record),{expirationTtl:2592000});
+   if(!record.message?.message_id)return json({ok:true,ignored:true,reason:"no_channel_message"});
+   if(!env.ARCHIVE_DB)return json({ok:false,error:"archive_database_binding_missing"},503);
+   const updateId=String(update.update_id??(Date.now()+"-"+record.message.message_id));
+   try{
+    await env.ARCHIVE_DB.prepare("INSERT OR IGNORE INTO telegram_archive_updates (update_id,message_id,chat_username,received_at,record_json) VALUES (?,?,?,?,?)").bind(updateId,String(record.message.message_id),record.message.chat?.username||null,record.received_at,JSON.stringify(record)).run();
+   }catch(error){console.error("telegram_archive_d1_persist_failed",String(error?.message||error).slice(0,240));return json({ok:false,error:"archive_queue_persist_failed"},503);}
+   try{await env.UPDATES.put("update:"+updateId.padStart(16,"0"),JSON.stringify(record),{expirationTtl:2592000});}catch(error){console.error("telegram_archive_kv_mirror_failed",String(error?.message||error).slice(0,180));}
    const isPdf=!!(record.message?.document?.mime_type==="application/pdf"||String(record.message?.document?.file_name||"").toLowerCase().endsWith(".pdf"));
    if(isPdf&&ctx?.waitUntil)ctx.waitUntil((async()=>{
     const mid=record.message.message_id;
@@ -422,35 +429,29 @@ export default {
    const failedItems=Number(body.failed_items||0),downloadedItems=Number(body.downloaded_items||0),indexedItems=Number(body.indexed_items||0);
    if(!["running","success","partial","failure","cancelled"].includes(status)||!/^\d+$/.test(runId)||!/^\d+$/.test(runNumber)||!/^\d+$/.test(runAttempt)||! /^[a-f0-9]{40}$/i.test(sha)||![failedItems,downloadedItems,indexedItems].every(x=>Number.isSafeInteger(x)&&x>=0))return json({ok:false,error:"invalid_archive_run_status"},400);
    const record={status,run_id:runId,run_number:runNumber,run_attempt:runAttempt,commit_sha:sha,event:String(body.event||"unknown").slice(0,40),failed_items:failedItems,downloaded_items:downloadedItems,indexed_items:indexedItems,updated_at:new Date().toISOString(),completed_at:status==="running"?null:new Date().toISOString()};
-   await env.UPDATES.put("telegram-archive-run-last",JSON.stringify(record),{expirationTtl:2592000});
+   try{await env.ARCHIVE_DB.prepare("INSERT INTO telegram_archive_run_status (singleton,record_json,updated_at) VALUES (1,?,?) ON CONFLICT(singleton) DO UPDATE SET record_json=excluded.record_json,updated_at=excluded.updated_at").bind(JSON.stringify(record),record.updated_at).run();}
+   catch(error){console.error("archive_run_status_d1_failed",String(error?.message||error).slice(0,180));return json({ok:false,error:"archive_run_status_persist_failed"},503);}
+   try{await env.UPDATES.put("telegram-archive-run-last",JSON.stringify(record),{expirationTtl:2592000});}catch(error){console.error("archive_run_status_kv_mirror_failed",String(error?.message||error).slice(0,180));}
    return json({ok:true,archive_run:record});
   }
   if(url.pathname==="/archive-updates"&&request.method==="GET"){
    if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
-   // Archive reads must not depend on Telegram control-plane availability. The scheduled handler reconciles the webhook separately.
-   let webhookReconcile={ok:true,mode:"scheduled_reconciliation"};
-   try{await ensureTelegramWebhook(env);}catch(error){webhookReconcile={ok:false,error:String(error&&error.message||error).slice(0,240)};console.error("archive_updates_webhook_reconcile_failed",webhookReconcile.error);}
-   const list=await env.UPDATES.list({prefix:"update:",limit:1000});
-   const items=await Promise.all(list.keys.slice().reverse().map(async k=>JSON.parse(await env.UPDATES.get(k.name))));
-   const pending=[];
-   for(const item of items){
-    const mid=String(item.message?.message_id||"");
-    if(!mid||item.message?.chat?.username!=="SiteResourcesilianalif")continue;
-    if(await env.UPDATES.get("archive-done:"+mid))continue;
-    pending.push(item);
-   }
+   if(!env.ARCHIVE_DB)return json({ok:false,error:"archive_database_binding_missing"},503);
    const limit=Math.min(1000,Math.max(1,Number(url.searchParams.get("limit")||100)));
-   return json({ok:true,count:Math.min(pending.length,limit),updates:pending.slice(0,limit),webhook_reconcile:webhookReconcile});
+   const result=await env.ARCHIVE_DB.prepare("SELECT record_json FROM telegram_archive_updates WHERE chat_username=? AND acknowledged_at IS NULL ORDER BY received_at DESC LIMIT ?").bind("SiteResourcesilianalif",limit).all();
+   const updates=(result.results||[]).map(row=>JSON.parse(row.record_json));
+   return json({ok:true,count:updates.length,updates,queue:"d1"});
   }
   if(url.pathname==="/archive-ack"&&request.method==="POST"){
    if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
    let body;try{body=await request.json()}catch{return json({ok:false,error:"invalid_json"},400)}
    const mid=String(body.message_id||"");
    if(!/^\d+$/.test(mid)||body.channel!=="SiteResourcesilianalif")return json({ok:false,error:"invalid_ack_metadata"},400);
-   const list=await env.UPDATES.list({prefix:"update:",limit:1000});let trusted=false;
-   for(const k of list.keys){const item=JSON.parse(await env.UPDATES.get(k.name));if(String(item.message?.message_id)===mid&&item.message?.chat?.username==="SiteResourcesilianalif"){trusted=true;break}}
+   const trusted=await env.ARCHIVE_DB.prepare("SELECT update_id FROM telegram_archive_updates WHERE message_id=? AND chat_username=? LIMIT 1").bind(mid,"SiteResourcesilianalif").first();
    if(!trusted)return json({ok:false,error:"source_message_not_in_allowed_channel"},403);
-   await env.UPDATES.put("archive-done:"+mid,JSON.stringify({message_id:mid,acknowledged_at:new Date().toISOString()}),{expirationTtl:7776000});
+   const acknowledgedAt=new Date().toISOString();
+   await env.ARCHIVE_DB.prepare("UPDATE telegram_archive_updates SET acknowledged_at=? WHERE message_id=? AND chat_username=? AND acknowledged_at IS NULL").bind(acknowledgedAt,mid,"SiteResourcesilianalif").run();
+   try{await env.UPDATES.put("archive-done:"+mid,JSON.stringify({message_id:mid,acknowledged_at:acknowledgedAt}),{expirationTtl:7776000});}catch(error){console.error("archive_ack_kv_mirror_failed",String(error?.message||error).slice(0,180));}
    return json({ok:true,message_id:mid,acknowledged:true});
   }
   if(url.pathname==="/archive-provider-updates"&&request.method==="GET"){
@@ -515,10 +516,11 @@ export default {
    if(!await verifyArchiveRunner(request))return json({ok:false,error:"github_oidc_unauthorized"},401);
    if(!env.TELEGRAM_BOT_TOKEN)return json({ok:false,error:"telegram_bot_unavailable"},503);
    const mid=url.searchParams.get("message_id");if(!mid)return json({ok:false,error:"message_id_required"},400);
-   const list=await env.UPDATES.list({prefix:"update:",limit:1000});let record=null;
-   const wanted=url.searchParams.get("file_unique_id");
-   for(const k of list.keys){const item=JSON.parse(await env.UPDATES.get(k.name));if(String(item.message?.message_id)===mid&&item.message?.chat?.username==="SiteResourcesilianalif"&&(item.message?.media?.length||item.message?.photos?.length||item.message?.document?.file_id)){record=item;break}}
+   if(!env.ARCHIVE_DB)return json({ok:false,error:"archive_database_binding_missing"},503);
+   const saved=await env.ARCHIVE_DB.prepare("SELECT record_json FROM telegram_archive_updates WHERE message_id=? AND chat_username=? ORDER BY received_at DESC LIMIT 1").bind(mid,"SiteResourcesilianalif").first();
+   const record=saved?JSON.parse(saved.record_json):null;
    if(!record)return json({ok:false,error:"channel_media_not_found"},404);
+   const wanted=url.searchParams.get("file_unique_id");
    const media=record.message.media||[];
    const doc=wanted?(media.find(x=>x.file_unique_id===wanted)||([record.message.document,...(record.message.photos||[])].filter(Boolean).find(x=>x.file_unique_id===wanted))):(media.find(x=>x.type==="document")||record.message.document||record.message.photos?.at(-1));
    if(!doc?.file_id)return json({ok:false,error:"media_item_not_found"},404);
@@ -538,8 +540,8 @@ export default {
    const mid=String(body.source_message_id||""),provider=String(body.source_provider||"telegram"),channel=String(body.source_channel||"");
    let trusted=false;
    if(provider==="telegram"){
-    const list=await env.UPDATES.list({prefix:"update:",limit:1000});
-    for(const k of list.keys){const item=JSON.parse(await env.UPDATES.get(k.name));if(String(item.message?.message_id)===mid&&item.message?.chat?.username==="SiteResourcesilianalif"){trusted=true;break}}
+    const saved=await env.ARCHIVE_DB.prepare("SELECT update_id FROM telegram_archive_updates WHERE message_id=? AND chat_username=? LIMIT 1").bind(mid,"SiteResourcesilianalif").first();
+    trusted=!!saved;
     if(channel!=="SiteResourcesilianalif")trusted=false;
    }else if(["bale","rubika"].includes(provider)){
     trusted=!!(await env.UPDATES.get("provider-allowed-chat:"+provider+":"+channel));
