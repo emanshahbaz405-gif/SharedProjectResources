@@ -34,3 +34,10 @@ jobs:
       - name: Validate Telegram bridge Worker syntax
         run: node --input-type=module --check < cloudflare-export/tesltec-telegram-bridge/worker.js
       - run: node --test test/*.test.mjs
+      - name: Report Telegram webhook delivery backlog
+        continue-on-error: true
+        env:
+          BRIDGE_URL: https://tesltec-telegram-bridge.ilia-ghasemipor.workers.dev
+        run: |
+          curl --retry 3 --retry-delay 2 --retry-all-errors -fsS "$BRIDGE_URL/webhook-info" -o "$RUNNER_TEMP/telegram-webhook.json"
+          python -c 'import json,os; d=json.load(open(os.path.join(os.environ["RUNNER_TEMP"],"telegram-webhook.json"))); w=d.get("webhook") or {}; print(json.dumps({"ok":d.get("ok"),"pending_update_count":w.get("pending_update_count"),"last_error_date":w.get("last_error_date"),"last_error_message":w.get("last_error_message"),"allowed_updates":w.get("allowed_updates")}))'
