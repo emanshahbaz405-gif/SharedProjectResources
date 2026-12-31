@@ -444,8 +444,9 @@ export default {
    if(!env.ARCHIVE_DB)return json({ok:false,error:"archive_database_binding_missing"},503);
    const migration=await env.ARCHIVE_DB.prepare("SELECT completed_at FROM telegram_archive_migration_state WHERE singleton=1").first();
    if(!migration){
+    let scanned=0,imported=0;
     try{
-     let cursor=undefined,scanned=0,imported=0;
+     let cursor=undefined;
      do{
       const page=await env.UPDATES.list({prefix:"update:",limit:1000,cursor});
       for(const key of page.keys){
@@ -466,7 +467,11 @@ export default {
      await env.ARCHIVE_DB.prepare("INSERT INTO telegram_archive_migration_state (singleton,completed_at,scanned_count,imported_count) VALUES (1,?,?,?)")
       .bind(completedAt,scanned,imported).run();
      console.log("legacy_telegram_kv_migration_completed",scanned,imported);
-    }catch(error){console.error("legacy_telegram_kv_migration_deferred",String(error?.message||error).slice(0,240));}
+    }catch(error){
+     const detail=String(error?.message||error).slice(0,240);
+     try{await env.ARCHIVE_DB.prepare("INSERT INTO telegram_archive_migration_attempts (attempted_at,error_message,scanned_count,imported_count) VALUES (?,?,?,?)").bind(new Date().toISOString(),detail,scanned,imported).run();}catch{}
+     console.error("legacy_telegram_kv_migration_deferred",detail);
+    }
    }
    const limit=Math.min(1000,Math.max(1,Number(url.searchParams.get("limit")||100)));
    const result=await env.ARCHIVE_DB.prepare("SELECT record_json FROM telegram_archive_updates WHERE chat_username=? AND acknowledged_at IS NULL ORDER BY received_at DESC LIMIT ?").bind("SiteResourcesilianalif",limit).all();
